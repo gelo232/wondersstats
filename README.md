@@ -11,11 +11,12 @@ chrono.webmanifest  métadonnées PWA du chrono
 chrono-icon-*.png   logo du chrono (192, 512, 180 pour iOS) ; source : chrono-icon.svg
 six-deux.html   « Comprendre le 6-2 » — page pédagogique des athlètes, sans lien avec les données
 sw.js           service worker (app-shell en cache-first, chrono et 6-2 compris)
-server/         relais de synchronisation optionnel (deux implémentations)
+server/         relais de synchronisation optionnel (deux implémentations),
+                et server/ovh/ : la sauvegarde automatique sur votre hébergement (PHP)
 AUDIT.md        audit du workflow, modèle de données, suivi des corrections
 ROLES.md        profils, matrice des accès, contrat de relais
 GUIDE.md        guide d'utilisation — une sélection, puis une demi-saison
-tests/          suite de non-régression Playwright — quarante suites
+tests/          suite de non-régression Playwright — quarante-deux suites
 ```
 
 ---
@@ -34,8 +35,9 @@ coût est calibré sur votre appareil. La clé ne quitte jamais la mémoire, la 
 n'est stockée nulle part, et rien de lisible ne reste sur le disque.
 
 > **Personne ne peut retrouver cette phrase.** Si vous l'oubliez, les données de
-> cet appareil sont perdues. Exportez une sauvegarde régulièrement, ou configurez
-> la sauvegarde GitHub ci-dessous.
+> cet appareil sont perdues. Configurez la sauvegarde automatique sur votre
+> serveur, ou la sauvegarde GitHub, ci-dessous — ou exportez une sauvegarde
+> régulièrement.
 
 **Ce que le chiffrement protège** : quelqu'un qui récupère l'appareil, ou qui lit
 `localStorage`, ne voit que du bruit.
@@ -47,6 +49,48 @@ relais autorise réellement — voir [`ROLES.md`](ROLES.md).
 Ouverte depuis un fichier local (`file://`) plutôt que par une adresse `https`,
 l'application le signale et propose de continuer sans chiffrement, plutôt que de
 faire semblant.
+
+---
+
+## Sauvegarde sur votre serveur (OVHcloud)
+
+`⚙️ Réglages → 💾 Données → ☁️ Sauvegarde sur mon serveur` (et `Administration →
+📡 Relais`) dépose vos données sur **votre propre hébergement** — OVHcloud, ou tout
+hébergement qui exécute PHP — **toute seule**, sans geste de votre part.
+
+Ce qui part est le **même bloc chiffré** que sur l'appareil (AES-GCM 256) : votre
+hébergement n'en voit que du bruit, et c'est votre phrase de passe qui l'ouvre.
+
+**La mise en place, une seule fois :**
+
+1. `Configurer` engendre une **clé** pour cet appareil.
+2. `⬇️ Télécharger le fichier serveur` remet `wonderstats-sauvegarde.php` —
+   celui de [`server/ovh/`](server/ovh/wonderstats-sauvegarde.php), l'**empreinte**
+   SHA-256 de votre clé déjà inscrite dedans (jamais la clé elle-même).
+3. Déposez-le sur votre hébergement, par exemple dans `www/wonderstats/` : espace
+   client OVHcloud → Hébergements → FTP-SSH, ou un logiciel FTP comme FileZilla.
+4. Collez son adresse (`https://votre-domaine/wonderstats/wonderstats-sauvegarde.php`),
+   `🔌 Tester`, `Enregistrer` : la première sauvegarde part aussitôt.
+
+**Quand ça part.** Une minute de calme après un changement, au plus tard dix
+minutes après le premier changement non envoyé, et dès que l'application passe en
+arrière-plan. Pas à chaque toucher : une saison pèse quelques Mo, et un match se
+relève au bord du terrain, sur les données du téléphone. Un envoi raté — réseau,
+serveur éteint — se retente de lui-même, de plus en plus espacé ; le travail reste
+sur l'appareil, et l'écran dit l'état : `✅ À jour`, `⏳ Modifications à envoyer`,
+ou la cause d'un échec, nommée (clé refusée, adresse fausse, PHP absent…).
+
+**Deux appareils.** Le serveur numérote ses versions. Un appareil n'écrase jamais
+une version qu'il n'a pas vue : il s'arrête, le dit, et vous choisissez —
+`⬇️ Récupérer celle du serveur` ou `⬆️ Garder celle-ci`. Rien ne se perd : le
+serveur garde ses **trente versions précédentes**, et `🕘 Versions` en reprend une.
+Sur le second appareil, collez la même adresse et la même clé (`📋` la copie) : le
+fichier déjà déposé la reconnaît.
+
+**La clé** est un secret d'appareil : rangée avec vos données chiffrées, absente de
+toute sauvegarde exportée et du bloc déposé. Le dossier des sauvegardes est fermé au
+web par un `.htaccess` que le fichier pose lui-même. Le contrat HTTP est dans
+[`server/README.md`](server/README.md).
 
 ---
 
@@ -219,7 +263,8 @@ Chaque chose est rangée selon ce à quoi elle appartient :
 | Donnée | Elle appartient à… | Elle se règle dans… |
 |---|---|---|
 | Taille de maillot | l'**athlète** | `🗓️ Saison → 👕 Maillots → ① Tailles`, ou sa fiche |
-| Numéro de maillot (floqué) | l'**athlète**, attribué par l'entraîneur, unique dans la sous-équipe | `👥 Athlètes → 🔢 Numérotation → 👕 Maillot` |
+| Numéro de maillot (floqué) | l'**athlète dans une sous-équipe** — un par sous-équipe dont elle fait partie, unique dans chacune ; attribué par l'entraîneur | `👥 Athlètes → 🔢 Numérotation → 👕 Maillot`, ou `🧩 Sous-équipes` |
+| Sous-équipes d'une athlète | l'**athlète** : une principale, et d'autres où elle est remplaçante ou soutien | `👥 Athlètes → 🧩 Sous-équipes` |
 | Maillots produits et rechanges | l'**équipe**, toutes saisons | `🗓️ Saison → 👕 Maillots → ② Produire` · stock dans `⚙️ Réglages → 👕 Maillots` |
 | Remise et retour d'un maillot | la **saison** | `🗓️ Saison → 👕 Maillots → ③ Remise` |
 | Tests suivis par l'équipe | l'**équipe**, repris d'une saison à l'autre | `⚙️ Réglages → 📏 Tests physiques` |
@@ -252,21 +297,50 @@ dernière athlète sur le terrain ne se retire pas : un terrain vide se lirait
 ### Par sous-équipe, partout
 
 Quand l'équipe a des **sous-équipes** (Équipe A, Équipe B…), chaque partie de la
-saison porte une rangée `🧩 Toute l'équipe · Équipe A · Équipe B`. Un choix vaut
-pour toute la saison et suit d'un écran à l'autre : on relève l'équipe B, on lit
-ensuite les chiffres de l'équipe B, sans refaire le choix.
+saison porte une rangée `🧩 Toute l'équipe · Équipe A · Équipe B · ＋ Combiner`. Un
+toucher choisit **une** sous-équipe ; `＋ Combiner` en lit **plusieurs ensemble** —
+chaque toucher en ajoute ou en retire une —, `Toute l'équipe` vide le choix. Le
+choix vaut pour toute la saison et suit d'un écran à l'autre : on relève l'équipe
+B, on lit ensuite les chiffres de l'équipe B, sans refaire le choix.
+
+**Une athlète, plusieurs sous-équipes.** Elle peut faire partie de plusieurs
+sous-équipes, mais n'en a qu'**une principale** ; dans les autres, elle est
+**remplaçante** ou **soutien**. `👥 Athlètes → 🧩 Sous-équipes → + Ajouter des
+athlètes` propose le rôle de celles qui ont déjà leur principale ; toucher une
+athlète dans la carte d'une sous-équipe change son rôle, son numéro de maillot
+**dans cette sous-équipe**, ou l'en retire. Faire d'une sous-équipe sa principale
+garde l'ancienne en remplaçante, avec son numéro. Sa seule sous-équipe ne peut pas
+cesser d'être sa principale ; la retirer de sa principale en donne le rôle à une
+autre.
+
+**Le geste appartient à la sous-équipe qu'on relève.** Dans la feuille, toucher
+`Équipe B` met ses athlètes sur le terrain — remplaçantes et soutiens compris — et
+inscrit chaque geste relevé ensuite **pour l'Équipe B**. Les statistiques d'une
+sous-équipe sont ses gestes et seulement ceux-là : une remplaçante y compte ce
+qu'elle y a joué, pas ce qu'elle a fait avec sa principale. Un geste relevé sur
+`Toutes` — ou avant la v7.27 — appartient à la principale de l'athlète. Un set
+relevé sous la mauvaise sous-équipe se corrige dans sa fenêtre (toucher le set
+choisi dans la bande) : `🧩 Ces gestes comptent pour`.
 
 | Où | Ce que la sous-équipe borne |
 |---|---|
-| 🎽 Entraînements · 🤝 Matchs · 🎪 Tournois | les athlètes, **et** le total d'équipe — qui reste la somme de ses athlètes |
-| 📊 Récap global | les compteurs et la liste des athlètes (la sélection et les objectifs restent ceux de l'équipe) |
-| 📈 Objectifs | la liste des athlètes |
-| 📏 Physique | la liste, **et la séance de tests** : on mesure l'équipe A, puis l'équipe B |
-| 👕 Maillots | les tailles, la commande, la remise |
+| 🎽 Entraînements · 🤝 Matchs · 🎪 Tournois | ses gestes, les matchs et les sets où elle en a, et le total d'équipe — qui reste la somme de ses athlètes |
+| 📊 Récap global | les compteurs, le bilan et la liste des athlètes (la sélection et les objectifs restent ceux de l'équipe) |
+| 📈 Objectifs | la liste des athlètes, tous rôles confondus |
+| 📏 Physique | la liste, **et la séance de tests** : on mesure l'équipe A, puis l'équipe B — chacune une fois, dans sa principale |
+| 👕 Maillots | les tailles, la commande, la remise — de ses principales : le maillot produit est celui de la sous-équipe principale |
 | ✏️ Saisie | la rangée « Groupes » : toucher une sous-équipe met ses athlètes disponibles sur le terrain **et** la choisit pour la saison |
 
-Le bilan victoires–défaites d'un match ne change pas : il appartient au match,
-pas à une partie de l'équipe. Une équipe sans sous-équipe ne voit pas la rangée.
+**Le bilan.** Lu par sous-équipe, un match ne compte que si elle y a relevé un geste,
+et un match ventilé ne lui compte que **ses sets et leurs points** : l'Équipe A au
+set 1, l'Équipe B au set 2, chacune les siens. La victoire, elle, appartient au
+match : elle compte pour chaque sous-équipe qui l'a joué. La page du match suit la
+même règle : lue par l'Équipe B, elle dit `Sets 0–1` et `Points 18–25`, avec le
+score du match en légende (`match 2–1`), et ses sets joués par une autre se
+nomment — `Set 1 · 25–20 · joué par Équipe A`. Un match relevé sans aucun
+geste — son score seul — compte pour toutes : on ne sait pas qui l'a joué. Le
+tableau de bord, qui ne montre pas la rangée `🧩`, dit toujours toute l'équipe. Une
+équipe sans sous-équipe ne voit pas la rangée.
 
 ### Les barres du bas se replient
 
@@ -585,9 +659,10 @@ Une athlète porte **deux numéros**, qui ne servent pas à la même chose.
 |---|---|---|
 | Ce que c'est | la chasuble des tryouts | le numéro floqué |
 | Unique dans… | **toute l'équipe-saison** | **sa sous-équipe** — l'Équipe A et l'Équipe B ont chacune leur 7 |
+| Combien | un | **un par sous-équipe** dont elle fait partie : sa principale, et celles où elle est remplaçante ou soutien |
 | Qui le voit | les sélectionneurs — c'est le seul qu'ils voient | l'entraîneur : saisie des stats, rencontres, objectifs, récap, physique, maillots |
 | Qui en a un | toute convoquée | les athlètes de l'équipe (offre confirmée) |
-| Où il se pose | `🔢 Numérotation → 🎯 Sélection`, la fiche, l'ajout en lot, le tableau des convoquées | `🔢 Numérotation → 👕 Maillot`, la fiche |
+| Où il se pose | `🔢 Numérotation → 🎯 Sélection`, la fiche, l'ajout en lot, le tableau des convoquées | `🔢 Numérotation → 👕 Maillot`, la fiche (sa principale), `🧩 Sous-équipes` (toucher l'athlète) |
 
 Aucun des deux n'est **jamais attribué automatiquement** — vous les saisissez.
 
@@ -597,18 +672,25 @@ gauche du tableau des convoquées, ou dans la grille de `🔢 Numérotation`. Un
 déjà pris est refusé, un doublon s'affiche en rouge, et les joueuses sans numéro
 sont signalées — c'est la seule information que verront vos sélectionneurs.
 
-**Le numéro de maillot** se pose dans `🔢 Numérotation → 👕 Maillot` : la liste
-est rangée par sous-équipe, et la grille d'une athlète ne grise que les numéros
-déjà portés **dans sa sous-équipe** — un 7 porté en Équipe A reste libre pour
-l'Équipe B. Toucher un numéro pris dans la sous-équipe propose l'échange.
-`Reprendre (N)` donne à celles qui n'en ont pas leur numéro de sélection, seulement
-là où il ne crée pas de doublon. Quand deux athlètes de sous-équipes différentes
-partagent un numéro, chacune s'affiche avec **son** numéro, « 7 », et son nom les
-distingue — jamais « A·7 », qui n'est le numéro de personne.
+**Le numéro de maillot** est rattaché à la **sous-équipe**. `🔢 Numérotation →
+👕 Maillot` range la liste par sous-équipe, **chacune avec toutes ses athlètes** —
+une remplaçante figure dans les deux, avec son numéro de chacune —, et la grille
+d'une ligne ne grise que les numéros déjà portés **dans cette sous-équipe** : un 7
+porté en Équipe A reste libre pour l'Équipe B. Toucher un numéro pris dans la
+sous-équipe propose l'échange. `Reprendre (N)` donne à celles qui n'en ont pas le
+numéro qu'elles portent déjà dans leur principale, sinon leur numéro de sélection,
+seulement là où il ne crée pas de doublon. Quand deux athlètes de sous-équipes
+différentes partagent un numéro, chacune s'affiche avec **son** numéro, « 7 », et
+son nom les distingue — jamais « A·7 », qui n'est le numéro de personne.
 
-Une athlète qui passe dans l'autre sous-équipe sur un numéro déjà pris : l'écran le
-signale, et le doublon s'affiche en rouge jusqu'à ce qu'on le règle. Un maillot en
-double ne se produit pas.
+**Le numéro affiché est celui de la sous-équipe qu'on lit** : Léa, principale en A
+où elle porte le 7, remplaçante en B où elle porte le 14, s'affiche « 14 » quand on
+lit l'Équipe B — dans la saisie comme dans les tableaux —, et « 7 » partout
+ailleurs. Une athlète qui entre dans une autre sous-équipe y garde son numéro s'il
+y est libre ; sinon elle y entre sans numéro, et l'écran le dit. Devenue principale
+d'une sous-équipe où son numéro est déjà porté, elle le garde, et le doublon
+s'affiche en rouge jusqu'à ce qu'on le règle. Un maillot en double ne se produit
+pas, et **le maillot produit est celui de la sous-équipe principale**.
 
 En passant à la v7.10, une athlète **déjà dans l'équipe** garde comme numéro de
 maillot celui qu'elle portait : rien ne change sous vos yeux. Une athlète qui entre
@@ -1107,8 +1189,13 @@ conservé d'une saison à l'autre.
 ## Données
 
 Tout est stocké localement (`localStorage`). Rien ne sort de l'appareil, sauf ce que
-vous publiez explicitement sur votre propre relais.
+vous publiez explicitement sur votre propre relais, et le bloc chiffré que vous
+envoyez à votre propre serveur ou à votre dépôt GitHub.
 
+- `⚙️ Réglages → 💾 Données → ☁️ Sauvegarde sur mon serveur` envoie le bloc chiffré,
+  tout seul, sur votre hébergement (voir [plus haut](#sauvegarde-sur-votre-serveur-ovhcloud)) :
+  c'est le seul cas, avec le relais et GitHub, où quelque chose sort de l'appareil —
+  et c'est vous qui le configurez.
 - `⚙️ Réglages → 💾 Données → 📤 Sauvegarde complète` produit un fichier complet :
   le club, ses équipes, ses saisons et sa base de joueuses. C'est lui qu'il faut pour
   repartir d'un appareil neuf. Il ne contient **aucun jeton d'invitation** — restaurer
@@ -1322,6 +1409,32 @@ des mouvements sont retenus sur l'appareil. `Espace` lance ou arrête la lecture
 ---
 
 ## Notes de version
+
+### v7.27 — plusieurs sous-équipes par athlète, un numéro par sous-équipe, et la sauvegarde sur votre serveur
+
+Deux suites de plus : `tests/sous-equipes.js` (dix-sept contrôles) et `tests/serveur.js`
+(dix-huit), qui éprouve le **vrai** fichier serveur, servi par `php -S`.
+
+- **Une athlète, plusieurs sous-équipes, une seule principale.** Dans les autres, elle
+  est remplaçante ou soutien. `+ Ajouter des athlètes` propose le rôle de celles qui
+  ont déjà leur principale ; toucher une athlète dans la carte change son rôle, son
+  numéro ici, ou la retire. Une base d'avant ne change pas : chaque athlète y garde sa
+  sous-équipe, devenue sa principale.
+- **Le numéro de maillot est rattaché à la sous-équipe** : un par sous-équipe dont elle
+  fait partie, unique dans chacune, affiché là où on la lit — dans la saisie comme
+  dans les tableaux. `🔢 Numérotation → 👕 Maillot` liste chaque sous-équipe avec
+  toutes ses athlètes. Le maillot produit reste celui de la principale.
+- **Les statistiques d'une sous-équipe sont les siennes.** Chaque geste est inscrit à
+  la sous-équipe qu'on relève ; une sous-équipe lue ne compte que ses gestes, les
+  matchs et les sets où elle en a, et leurs points — sur la page d'un match aussi :
+  l'Équipe B lit son set, 0–1, et non le 2–1 du match. `＋ Combiner` en lit plusieurs
+  ensemble. Un set relevé sous la mauvaise sous-équipe se corrige dans sa fenêtre.
+  Les gestes d'avant, sans sous-équipe, comptent pour la principale de l'athlète.
+- **Sauvegarde automatique sur votre serveur** (OVHcloud, ou tout hébergement PHP) :
+  un seul fichier à déposer, remis par l'application avec l'empreinte de votre clé ;
+  le bloc chiffré part tout seul après une minute de calme ou au passage en
+  arrière-plan ; un autre appareil n'est jamais écrasé en silence, et le serveur garde
+  trente versions.
 
 ### v7.26 — déplacer un match entre Tournois et Matchs, et le bilan audité
 

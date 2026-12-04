@@ -156,3 +156,87 @@ préliminaire CORS qu'Apps Script ne sait pas traiter.
   changez de salon entre deux saisons.
 - Les données restent chez **vous** : le relais est déployé sur votre propre
   compte Cloudflare ou Google.
+
+---
+
+# Sauvegarde sur votre serveur
+
+Autre chose que le relais : **la sauvegarde automatique de vos données** sur votre
+propre hébergement. Un seul fichier, [`ovh/wonderstats-sauvegarde.php`](ovh/wonderstats-sauvegarde.php),
+qui tourne sur tout hébergement exécutant PHP 7.4 ou plus récent — les hébergements
+web OVHcloud compris, sans base de données ni réglage.
+
+## Le déposer
+
+Le plus simple : WonderStats le remet prêt à déposer. `⚙️ Réglages → 💾 Données →
+☁️ Sauvegarde sur mon serveur → Configurer → ⬇️ Télécharger le fichier serveur`.
+Le fichier téléchargé est celui de ce dépôt, mot pour mot, à une ligne près : la
+constante `CLE_EMPREINTE` porte l'empreinte SHA-256 de la clé de votre appareil.
+
+1. **Espace client OVHcloud → Web Cloud → Hébergements →** votre hébergement **→
+   FTP-SSH** : l'adresse du serveur FTP, l'identifiant, le mot de passe. Ou le
+   gestionnaire de fichiers en ligne (« Explorer »).
+2. Avec FileZilla (ou l'explorateur), créez un dossier `wonderstats` dans `www`, et
+   déposez-y `wonderstats-sauvegarde.php`.
+3. Son adresse est alors `https://votre-domaine/wonderstats/wonderstats-sauvegarde.php`.
+   Ouverte dans un navigateur, elle répond `{"ok":true,"service":"wonderstats-sauvegarde",…}`.
+4. Collez-la dans l'application, `🔌 Tester`, `Enregistrer`.
+
+Le fichier crée à côté de lui un dossier `wonderstats-donnees/`, qu'il ferme au web
+(`.htaccess`, Apache 2.2 comme 2.4). Il y garde la sauvegarde courante et ses
+**trente versions précédentes** (constante `HISTORIQUE`).
+
+Sans l'application, inscrivez vous-même l'empreinte de votre clé :
+
+```bash
+printf '%s' 'VOTRE_CLE' | sha256sum      # → les 64 caractères à mettre dans CLE_EMPREINTE
+```
+
+### Si ça ne répond pas
+
+| Ce que l'application dit | Ce qu'il faut faire |
+|---|---|
+| Clé refusée par le serveur | Le fichier déposé porte l'empreinte d'une autre clé : retéléchargez-le, ou collez la clé d'origine |
+| Le fichier déposé n'a pas d'empreinte de clé | C'est le fichier du dépôt, non configuré : déposez celui que remet l'application |
+| Le serveur répond, mais pas le fichier de sauvegarde | L'adresse est fausse (dossier, nom du fichier), ou PHP n'est pas actif à cet endroit |
+| Le serveur renvoie le texte du fichier au lieu de l'exécuter | PHP n'est pas actif : sur OVHcloud, il l'est d'office sur les hébergements web ; ailleurs, activez-le |
+| L'adresse doit commencer par https:// | Une page sécurisée (l'application) ne peut pas écrire vers une adresse http : activez le certificat SSL de l'hébergement (OVHcloud : *Let's Encrypt*, gratuit) |
+| Sauvegarde trop volumineuse pour ce serveur | La limite de PHP (`post_max_size`) est trop basse pour votre saison : relevez-la, ou archivez les saisons anciennes |
+
+## Contrat HTTP
+
+Tout autre serveur qui le respecte fait l'affaire.
+
+```
+GET  {url}
+     → {"ok":true,"service":"wonderstats-sauvegarde","protocole":1,"configure":true}
+
+POST {url}   Content-Type: text/plain;charset=utf-8
+     Ligne 1 : la demande, en JSON — toujours avec la clé :
+               {"action":"…","cle":"…", …}
+     Lignes suivantes (envoyer seulement) : le bloc chiffré, tel quel.
+
+  action "etat"        → {"ok":true,"version":7,"at":"ISO","octets":…,"appareil":"…","historique":6,"tailleMax":…}
+  action "envoyer"     {"base":7,"forcer":false,"appareil":"…","app":"7.27.0"} + bloc
+                       → {"ok":true,"version":8,"at":"ISO","octets":…}
+                       → 409 {"ok":false,"code":"conflit","version":9,"at":"ISO","appareil":"…"}
+                          quand la version du serveur n'est pas `base` (sans "forcer")
+  action "lire"        {"version":0}   (0 : la courante ; sinon une version de l'historique)
+                       → {"ok":true,"version":7,"at":"ISO","octets":…,"bloc":{…}}
+  action "historique"  → {"ok":true,"versions":[{"version":8,"at":"ISO","octets":…,"appareil":"…","courante":true},…]}
+
+Erreurs : {"ok":false,"erreur":"…","code":"cle|non-configure|conflit|taille|vide|ecriture"}
+          401 clé refusée · 503 fichier non configuré · 409 conflit · 413 trop volumineux
+En-tête Access-Control-Allow-Origin sur toutes les réponses (constante ORIGINE).
+```
+
+Trois règles en font la valeur :
+
+1. **le serveur ne voit que du chiffré** — il vérifie la forme du bloc (`ct`, `iv`),
+   jamais son contenu ; la phrase de passe ne quitte pas l'appareil ;
+2. **la clé ne voyage qu'à l'appel** et n'est jamais stockée : le fichier n'en garde
+   que l'empreinte, comparée en temps constant (`hash_equals`) ;
+3. **une version n'est jamais remplacée sans avoir été vue** : un dépôt sur une `base`
+   périmée est refusé (409), et la version remplacée passe à l'historique.
+
+Le corps est en `text/plain` à dessein : pas de requête préliminaire CORS.

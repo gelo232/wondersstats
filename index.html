@@ -501,6 +501,18 @@ textarea.txt{resize:vertical;min-height:64px;line-height:1.5}
 .subteam-chip.court-chip[aria-expanded="true"]{background:var(--accent-solid);border-color:var(--accent-ink);color:var(--on-light)}
 .subteam-chip.filtre-on{border-color:var(--eval-ink);background:var(--eval-solid);color:var(--on-light)}
 .subteam-edit{background:none;border:none;font-size:var(--fs-xs);cursor:pointer;padding:0 2px;color:inherit}
+/* Une athlète dans la carte de sa sous-équipe. Remplaçante ou soutien :
+   bord tireté et rôle écrit — jamais la couleur seule. */
+.se-membre{background:var(--sunken);color:var(--txt);border-color:var(--line-strong);padding:4px 10px;min-height:36px;font-family:inherit}
+button.se-membre{min-height:var(--tap)}
+button.se-membre{cursor:pointer}
+.se-membre.sec{border-style:dashed}
+.se-role{font-size:var(--fs-xs);font-weight:800;color:var(--eval-ink)}
+/* Dans une fenêtre, les choix de sous-équipe passent à la ligne : la
+   sous-équipe retenue ne doit pas se cacher hors du cadre, à 320 px. */
+.se-choix{display:flex;flex-wrap:wrap;gap:6px}
+.navRow.nr-autre .nr-ttl,.navRow.nr-autre .nr-ico{opacity:.55}
+.se-choix .chip{max-width:100%;white-space:normal;text-align:center}
 .quick-panel{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:var(--s2) var(--s2)}
 @media(min-width:600px){.quick-panel{padding:var(--s3) var(--s4)}}
 .qp-group{margin-bottom:var(--s3)}
@@ -979,6 +991,9 @@ textarea.txt{resize:vertical;min-height:64px;line-height:1.5}
 .commande-tailles .ct b{font-size:var(--fs-xl);color:var(--txt-strong);font-variant-numeric:tabular-nums}
 .commande-tailles .ct span{font-size:var(--fs-2xs);color:var(--txt-dim);font-weight:800}
 .se-row .se-lbl{flex-shrink:0;font-size:var(--fs-md);padding-right:2px}
+/* « Combiner » n'est pas une sous-équipe : tireté, et à part. */
+.se-row .se-combiner{border-style:dashed;color:var(--txt-dim)}
+.se-row .se-combiner.on{border-style:solid;color:var(--eval-ink);border-color:var(--eval)}
 .phys-tok{gap:0;font-weight:600;color:var(--txt-dim)}
 .phys-tok b{color:var(--txt);font-weight:800}
 .phys-ligne{display:flex;align-items:center;gap:var(--s2);padding:3px 0;border-bottom:1px solid var(--line);min-height:48px}
@@ -1534,7 +1549,7 @@ textarea.txt{resize:vertical;min-height:64px;line-height:1.5}
    sélectionneur · soumissions). Toute référence à une joueuse passe
    par un identifiant stable (playerId), jamais par un index.
    ══════════════════════════════════════════════════════════════ */
-var APP_VERSION = "7.26.0";
+var APP_VERSION = "7.27.0";
 
 /* ─── Constantes métier ─────────────────────────────────────── */
 var POSITIONS=[{key:"ALL",label:"Toutes"},{key:"NONE",label:"—"},{key:"S",label:"S"},{key:"OH",label:"OH"},{key:"OPP",label:"OPP"},{key:"MB",label:"MB"},{key:"L",label:"L"}];
@@ -3098,7 +3113,8 @@ function teamViewPlayers(team){
   team.playerIds.forEach(function(pid){
     var p=playerById(pid),e=rosterEntry(season,pid);
     if(!p)return;
-    out.push({id:pid,name:fullName(p),number:e?(e.jerseyNumber||""):"",position:e?e.position:"",stats:statsOf(team,pid)});
+    /* Le numéro de la sous-équipe qu'on relève : une remplaçante y porte le sien. */
+    out.push({id:pid,name:fullName(p),number:e?numMaillot(team,pid):"",position:e?e.position:"",stats:statsOf(team,pid)});
   });
   return out;
 }
@@ -3685,6 +3701,697 @@ function ghPull(pass){
   });
 }
 
+/* ══ SAUVEGARDE SUR VOTRE SERVEUR (OVHcloud, ou tout hébergement PHP) ═══
+   Le même bloc chiffré que sur l'appareil, déposé AUTOMATIQUEMENT sur
+   votre propre hébergement par un seul fichier,
+   server/ovh/wonderstats-sauvegarde.php, que l'application vous remet
+   prêt à déposer — l'empreinte de votre clé inscrite dedans. Le serveur
+   ne voit que du bruit : c'est votre phrase de passe qui ouvre le bloc,
+   et elle ne quitte pas l'appareil.
+
+   QUAND. Pas à chaque toucher : une saison pèse quelques Mo, et un match
+   se relève au bord du terrain, sur les données du téléphone. On envoie
+   quand l'application est restée calme une minute après un changement,
+   au plus tard dix minutes après le premier changement non envoyé, et
+   dès qu'elle passe en arrière-plan. Un envoi raté se retente, de plus
+   en plus espacé, sans rien perdre : le travail reste sur l'appareil.
+
+   DEUX APPAREILS. Le serveur numérote ses versions. Un appareil n'écrase
+   jamais une version qu'il n'a pas vue : il s'arrête, le dit, et l'on
+   choisit — récupérer celle du serveur, ou la remplacer. Rien ne se perd
+   pour autant : le serveur garde ses trente versions précédentes.
+
+   LA CLÉ est un secret d'appareil : rangée avec les secrets, donc
+   chiffrée au repos, absente des sauvegardes exportées et du bloc
+   déposé. Le serveur n'en garde que l'empreinte (SHA-256). */
+var SRV_CALME=60000,SRV_MAX=600000,SRV_REPRISES=[60000,120000,300000,600000];
+var srvMinuteur=null,srvEnVol=null,srvSale=false,srvPremierChangement=0,srvEchecs=0;
+function srvCfg(){return SECRETS.serveur||null}
+function srvPret(){var s=srvCfg();return !!(s&&s.url&&s.cle)}
+function srvAuto(){var s=srvCfg();return srvPret()&&s.auto!==false&&!s.conflit}
+function srvErreur(code,msg,data){var e=new Error(msg);e.code=code;e.data=data||null;return e}
+/* Une clé : 32 caractères sans ambiguïté de lecture (ni 0/O, ni 1/l/I). */
+function nouvelleCleSrv(){
+  var a="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789",b=randBytes(32),out="";
+  for(var i=0;i<b.length;i++)out+=a.charAt(b[i]%a.length);
+  return out;
+}
+function empreinteCle(cle){
+  return Promise.resolve(subtle().digest("SHA-256",utf8(cle))).then(function(buf){
+    return Array.prototype.map.call(new Uint8Array(buf),function(x){return ("0"+x.toString(16)).slice(-2)}).join("");
+  });
+}
+/* Le fichier à déposer : celui du dépôt, l'empreinte de la clé inscrite. */
+function fichierServeur(cle){
+  return empreinteCle(cle).then(function(emp){
+    return SRV_PHP.replace("const CLE_EMPREINTE = '';","const CLE_EMPREINTE = '"+emp+"';");
+  });
+}
+/* Une adresse qu'une page sécurisée peut appeler. */
+function urlServeurValide(url){
+  url=String(url||"").trim();
+  if(!/^https?:\/\/[^\s/]+/i.test(url))return "L'adresse doit commencer par https:// et désigner le fichier sur votre hébergement.";
+  if(/^http:/i.test(url)&&location.protocol==="https:"&&!/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(url))
+    return "L'adresse doit commencer par https:// : une page sécurisée ne peut pas écrire vers une adresse http.";
+  return "";
+}
+/* Un appel : la demande en première ligne, le bloc ensuite. En
+   text/plain, à dessein : pas de requête préliminaire CORS. */
+function srvAppel(cfg,demande,bloc){
+  var corps=JSON.stringify(Object.assign({cle:cfg.cle},demande))+(bloc!=null?"\n"+bloc:"");
+  var ctrl=(typeof AbortController!=="undefined")?new AbortController():null;
+  var minuteur=setTimeout(function(){if(ctrl)ctrl.abort()},bloc!=null?180000:25000);
+  var o={method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:corps,cache:"no-store"};
+  if(ctrl)o.signal=ctrl.signal;
+  return fetch(cfg.url,o).then(function(r){
+    clearTimeout(minuteur);
+    return r.text().then(function(txt){
+      var data=null;
+      try{data=JSON.parse(txt)}catch(e){}
+      if(!data||typeof data!=="object"){
+        if(/^\s*<\?php/.test(txt))throw srvErreur("php","Le serveur renvoie le texte du fichier au lieu de l'exécuter : PHP n'est pas actif à cette adresse.");
+        if(r.status===404)throw srvErreur("adresse","Adresse introuvable (404) : vérifiez le dossier et le nom du fichier sur votre hébergement.");
+        if(r.status===413)throw srvErreur("taille","Sauvegarde trop volumineuse pour ce serveur.");
+        if(/<html|<!doctype/i.test(txt))throw srvErreur("adresse","Le serveur a répondu une page web : l'adresse ne mène pas au fichier de sauvegarde.");
+        throw srvErreur("reponse","Réponse illisible du serveur (code "+r.status+").");
+      }
+      if(!data.ok)throw srvErreur(data.code||"serveur",data.erreur||("Le serveur a répondu "+r.status+"."),data);
+      return data;
+    });
+  },function(err){
+    clearTimeout(minuteur);
+    if(err&&err.name==="AbortError")throw srvErreur("reseau","Serveur injoignable : délai dépassé.");
+    /* Le navigateur ne dit pas pourquoi un appel échoue : une adresse
+       fausse (la page 404 d'un hébergement ne porte pas l'autorisation
+       CORS) ressemble à un serveur éteint. Une requête opaque les
+       départage : si le serveur répond, c'est l'adresse qui est fausse. */
+    return fetch(cfg.url,{method:"GET",mode:"no-cors",cache:"no-store"}).then(function(){
+      throw srvErreur("adresse","Le serveur répond, mais pas le fichier de sauvegarde : vérifiez l'adresse "+
+        "(dossier et nom du fichier), et que PHP y est actif.");
+    },function(){
+      throw srvErreur("reseau","Serveur injoignable. Vérifiez l'adresse, ou la connexion de l'appareil.");
+    });
+  });
+}
+function srvEtat(cfg){return srvAppel(cfg||srvCfg(),{action:"etat"})}
+/* Ce qui part : les données du club et la boîte de réception, jamais
+   les secrets d'appareil (jetons, clé du propriétaire, clé du serveur). */
+function blocAEnvoyer(){
+  return vaultEncrypt({db:DB,inbox:INBOX,secrets:{github:null,superKey:null,serveur:null}});
+}
+/* Écrire la configuration sans la compter pour une modification des
+   données : elle n'a pas à repartir au serveur. */
+function srvPersister(){
+  try{var p=saveAll();if(p&&p.catch)p.catch(function(){})}catch(e){}
+}
+function srvEnvoyer(forcer){
+  if(!srvPret())return Promise.reject(srvErreur("config","Sauvegarde serveur non configurée."));
+  if(!VAULT.unlocked)return Promise.reject(srvErreur("coffre","Le coffre doit être ouvert : seules des données chiffrées quittent l'appareil."));
+  if(srvEnVol)return srvEnVol;
+  var cfg=srvCfg();
+  /* Ce qui change PENDANT l'envoi repartira au suivant. */
+  srvSale=false;
+  srvEnVol=blocAEnvoyer().then(function(box){
+    var bloc=JSON.stringify(box);
+    return srvAppel(cfg,{action:"envoyer",base:cfg.version||0,forcer:!!forcer,appareil:devId(),app:APP_VERSION},bloc)
+      .then(function(r){return {r:r,octets:bloc.length}});
+  }).then(function(x){
+    var c=srvCfg();
+    if(c){c.version=x.r.version;c.lastAt=x.r.at;c.octets=x.octets;c.erreur=null;c.conflit=null;c.enAttente=srvSale}
+    srvEchecs=0;srvPremierChangement=srvSale?Date.now():0;
+    srvPersister();
+    srvEnVol=null;
+    return x.r;
+  },function(err){
+    srvSale=true;
+    var c=srvCfg();
+    if(c){
+      c.enAttente=true;
+      c.erreur={code:err.code||"",message:err.message,at:nowISO()};
+      if(err.code==="conflit"&&err.data)c.conflit={version:err.data.version,at:err.data.at,appareil:err.data.appareil||""};
+    }
+    srvPersister();
+    srvEnVol=null;
+    throw err;
+  });
+  return srvEnVol;
+}
+/* Une modification des données vient d'être faite : elle partira. */
+function srvMarquer(){
+  if(!srvPret())return;
+  srvSale=true;
+  var c=srvCfg();if(c)c.enAttente=true;
+  if(!srvPremierChangement)srvPremierChangement=Date.now();
+  srvPlanifier();
+}
+function srvPlanifier(delai){
+  if(srvMinuteur){clearTimeout(srvMinuteur);srvMinuteur=null}
+  if(!srvAuto())return;
+  var d=delai;
+  if(d==null){
+    var max=srvPremierChangement?Math.max(0,srvPremierChangement+SRV_MAX-Date.now()):SRV_MAX;
+    d=Math.min(SRV_CALME,max);
+    if(srvEchecs)d=Math.max(d,SRV_REPRISES[Math.min(srvEchecs-1,SRV_REPRISES.length-1)]);
+  }
+  srvMinuteur=setTimeout(function(){srvMinuteur=null;srvTenter()},d);
+}
+function srvTenter(){
+  if(!srvAuto()||!srvSale||!VAULT.unlocked||(gate&&gate.mode))return;
+  if(srvEnVol){srvPlanifier(5000);return}
+  srvEnvoyer(false).then(function(){
+    if(srvSale)srvPlanifier();
+    srvRepeindre();
+  },function(err){
+    srvEchecs++;
+    if(err.code==="conflit")
+      showToast("⚠️ Le serveur a une sauvegarde plus récente, déposée depuis un autre appareil — ⚙️ Réglages → 💾 Données",{tone:"warn",duree:7000});
+    else if(srvEchecs===1)
+      showToast("⚠️ Sauvegarde sur le serveur : "+err.message+" Nouvel essai dans une minute.",{tone:"warn",duree:6000});
+    /* Une clé refusée ou un fichier non configuré ne se règlent pas en
+       réessayant : on attend qu'on y touche. */
+    if(err.code!=="conflit"&&err.code!=="cle"&&err.code!=="non-configure"&&err.code!=="coffre")srvPlanifier();
+    srvRepeindre();
+  });
+}
+/* La ligne d'état du panneau suit sans repeindre tout l'écran. */
+function srvTexteEtat(){
+  var c=srvCfg();
+  if(!c)return "";
+  if(c.conflit)return "⚠️ Le serveur a une version plus récente (n° "+c.conflit.version+
+    (c.conflit.at?", "+fmtDate(c.conflit.at):"")+"), déposée depuis un autre appareil. Les envois sont suspendus.";
+  if(srvEnVol)return "⏳ Envoi en cours…";
+  var der=c.lastAt?"Dernier envoi : "+fmtDate(c.lastAt)+" · version "+c.version+(c.octets?" · "+tailleLisible(c.octets):""):"Jamais envoyé";
+  if(c.erreur&&(srvSale||c.enAttente))return "⚠️ "+c.erreur.message+" — "+der;
+  if(srvSale||c.enAttente)return (c.auto===false?"✋ Modifications non envoyées — envoi automatique désactivé":"⏳ Modifications à envoyer")+" — "+der;
+  return "✅ À jour — "+der;
+}
+function srvRepeindre(){
+  var el=document.getElementById("srv-etat");
+  if(el)el.textContent=srvTexteEtat();
+}
+/* Récupérer une version : la courante, ou une précédente. Le bloc est
+   chiffré par la phrase de l'appareil qui l'a déposé : la clé déjà en
+   mémoire l'ouvre s'il vient d'ici, sinon on la demande. */
+function srvLireVersion(version){
+  var cfg=srvCfg();
+  return srvEtat(cfg).then(function(et){
+    if(!et.version)throw srvErreur("vide","Le serveur ne porte encore aucune sauvegarde.");
+    return srvAppel(cfg,{action:"lire",version:version||0}).then(function(r){
+      if(!r.bloc||!r.bloc.ct)throw srvErreur("bloc","Sauvegarde illisible.");
+      return {box:r.bloc,version:r.version,at:r.at,courante:et.version};
+    });
+  });
+}
+function srvAdopter(lu,data){
+  if(!data||!data.db)throw srvErreur("bloc","Sauvegarde illisible.");
+  DB=normalizeDB(data.db);
+  INBOX=data.inbox||{views:[]};
+  state.meId=(DB.enrolledId&&personById(DB.enrolledId))?DB.enrolledId:state.meId;
+  normalizeCtx();
+  var c=srvCfg();
+  /* La base de cet appareil devient la version COURANTE du serveur :
+     l'envoi suivant ne se croira pas en conflit. Une version précédente
+     reprise doit repartir — elle devient la courante, l'autre passe à
+     l'historique. */
+  saveNow();
+  if(c){c.version=lu.courante;c.conflit=null;c.erreur=null}
+  srvEchecs=0;
+  if(lu.version===lu.courante){srvSale=false;if(c)c.enAttente=false;srvPremierChangement=0}
+  else {srvSale=true;if(c)c.enAttente=true;srvPremierChangement=Date.now();srvPlanifier(2000)}
+  srvPersister();
+  return lu;
+}
+function srvRecuperer(version,pass){
+  return srvLireVersion(version).then(function(lu){
+    var ouvrir=pass?vaultDecrypt(lu.box,pass).then(function(r){return r.data})
+      :vaultDecryptWithKey(lu.box);
+    return ouvrir.then(function(data){return srvAdopter(lu,data)},function(){
+      throw srvErreur(pass?"phrase":"phrase-requise",pass?"Phrase de passe incorrecte pour cette sauvegarde."
+        :"Cette sauvegarde a été chiffrée sur un autre appareil : sa phrase de passe est demandée.");
+    });
+  });
+}
+/* Le geste de l'écran : récupérer, en demandant la phrase seulement si
+   la clé de cet appareil n'ouvre pas le bloc. */
+function srvGesteRecuperer(version,libelle){
+  openConfirm({title:"Récupérer "+(libelle||"la sauvegarde du serveur")+" ?",
+    body:"Les données de cet appareil seront remplacées par celles du serveur.",
+    detail:"La version actuelle du serveur n'est pas touchée, et le serveur garde ses versions précédentes.",
+    confirm:"Récupérer",tone:"danger",
+    onconfirm:function(){
+      function fini(lu){
+        showToast("☁️ Sauvegarde du serveur récupérée — version "+lu.version,{tone:"ok"});
+        if(state.modalType)closeModal();
+        render();
+      }
+      function echoue(err){showToast("⚠️ "+err.message,{tone:"danger",duree:6000});srvRepeindre()}
+      srvRecuperer(version,null).then(fini,function(err){
+        if(err.code!=="phrase-requise")return echoue(err);
+        promptAct("Phrase de passe de l'appareil qui a déposé cette sauvegarde",function(pass){
+          if(!pass)return;
+          srvRecuperer(version,pass).then(fini,echoue);
+        },{title:"Récupérer la sauvegarde",confirm:"Ouvrir"});
+      });
+    }});
+}
+/* Remplacer la version du serveur par celle de cet appareil. */
+function srvGesteRemplacer(){
+  openConfirm({title:"Remplacer la sauvegarde du serveur ?",
+    body:"La version du serveur sera remplacée par les données de cet appareil.",
+    detail:"Elle n'est pas perdue : le serveur la garde dans ses versions précédentes.",
+    confirm:"Remplacer",tone:"danger",
+    onconfirm:function(){
+      srvEnvoyer(true).then(function(r){
+        showToast("☁️ Sauvegarde du serveur remplacée — version "+r.version,{tone:"ok"});render();
+      },function(err){showToast("⚠️ "+err.message,{tone:"danger",duree:6000});render()});
+    }});
+}
+/* Les déclencheurs : arrière-plan, retour du réseau, et une veille qui
+   rattrape ce qu'un minuteur suspendu (téléphone en veille) a manqué. */
+document.addEventListener("visibilitychange",function(){
+  if(document.visibilityState==="hidden"&&srvSale&&srvAuto()){
+    if(srvMinuteur){clearTimeout(srvMinuteur);srvMinuteur=null}
+    srvTenter();
+  }
+});
+window.addEventListener("online",function(){if(srvSale&&srvAuto())srvPlanifier(3000)});
+setInterval(function(){
+  var c=srvCfg();
+  if(!c||!srvAuto()||srvMinuteur||srvEnVol)return;
+  if(c.enAttente&&!srvSale){srvSale=true;srvPremierChangement=srvPremierChangement||Date.now()}
+  if(srvSale)srvPlanifier();
+},60000);
+
+/* Le panneau : ⚙️ Réglages → 💾 Données, et 🛡️ Administration → Relais. */
+function renderSrvPanel(){
+  var box=h("div",{className:"card tight srv-panel",style:{marginBottom:"12px"}});
+  if(!srvPret()){
+    box.appendChild(h("div",{className:"row-between"},
+      h("div",{style:{minWidth:"0"}},
+        h("div",{style:{fontWeight:"700",color:"#F8FAFC",fontSize:"14px"}},"☁️ Sauvegarde sur mon serveur"),
+        h("div",{className:"muted",style:{marginTop:"3px"}},
+          "Vos données, chiffrées, envoyées automatiquement sur votre hébergement — OVHcloud ou tout serveur PHP.")),
+      h("button",{className:"btn btn-primary xs",type:"button",onclick:function(){
+        state.modalDraft=null;openModal("srvconfig");
+      }},"Configurer")));
+    return box;
+  }
+  var c=srvCfg(),hote="";
+  try{hote=new URL(c.url).host}catch(e){hote=c.url}
+  box.appendChild(h("div",{className:"row-between"},
+    h("div",{style:{minWidth:"0"}},
+      h("div",{style:{fontWeight:"700",color:c.conflit?"#FCD34D":"#34D399",fontSize:"14px"}},"☁️ Sauvegarde sur mon serveur"),
+      h("div",{className:"muted",style:{marginTop:"3px",wordBreak:"break-all"}},hote+" · envoi automatique "+(c.auto===false?"désactivé":"activé")),
+      h("div",{id:"srv-etat",className:"muted",style:{marginTop:"2px"},"aria-live":"polite"},srvTexteEtat())),
+    h("button",{className:"btn btn-ghost xs",type:"button","aria-label":"Configurer la sauvegarde sur mon serveur",
+      onclick:function(){state.modalDraft=null;openModal("srvconfig")}},"⚙️")));
+  if(c.conflit){
+    box.appendChild(h("div",{className:"warnbox",style:{marginTop:"10px"}},
+      "Un autre appareil a déposé une version plus récente. Choisissez celle qu'on garde : rien n'est perdu, "+
+      "le serveur conserve ses versions précédentes."));
+    box.appendChild(h("div",{className:"btn-row",style:{marginTop:"8px"}},
+      h("button",{className:"btn btn-primary sm",type:"button",onclick:function(){srvGesteRecuperer(0,"la version du serveur")}},
+        "⬇️ Récupérer celle du serveur"),
+      h("button",{className:"btn btn-danger-o sm",type:"button",onclick:srvGesteRemplacer},"⬆️ Garder celle-ci")));
+    return box;
+  }
+  box.appendChild(h("div",{className:"btn-row",style:{marginTop:"10px"}},
+    h("button",{className:"btn btn-save sm",type:"button",disabled:!!srvEnVol,onclick:function(){
+      srvEnvoyer(false).then(function(r){
+        showToast("☁️ Sauvegarde envoyée — version "+r.version,{tone:"ok"});render();
+      },function(err){
+        showToast("⚠️ "+err.message,{tone:"danger",duree:6000});render();
+      });
+      srvRepeindre();
+    }},"⬆️ Envoyer maintenant"),
+    h("button",{className:"btn btn-ghost sm",type:"button",onclick:function(){srvGesteRecuperer(0)}},"⬇️ Récupérer"),
+    h("button",{className:"btn btn-ghost sm",type:"button",onclick:function(){state.modalDraft=null;openModal("srvversions")}},"🕘 Versions")));
+  return box;
+}
+
+/* La mise en place : la clé, le fichier à déposer, l'adresse, le test. */
+function renderSrvConfigModal(){
+  var c=srvCfg();
+  var d=state.modalDraft;
+  if(!d||d.type!=="srvconfig")d=state.modalDraft={type:"srvconfig",
+    url:(c&&c.url)||"",cle:(c&&c.cle)||nouvelleCleSrv(),auto:c?c.auto!==false:true,test:null,busy:false,voir:false};
+  function champUrl(){
+    var inp=h("input",{type:"url",value:d.url,placeholder:"https://mon-domaine.ca/wonderstats/wonderstats-sauvegarde.php",
+      autocapitalize:"off",autocorrect:"off",spellcheck:"false",autocomplete:"off"});
+    inp.addEventListener("input",function(e){d.url=e.target.value.trim();d.test=null});
+    return h("label",{className:"field"},h("span",null,"Adresse du fichier sur votre hébergement"),inp);
+  }
+  var inpCle=h("input",{type:d.voir?"text":"password",value:d.cle,autocapitalize:"off",autocorrect:"off",
+    spellcheck:"false",autocomplete:"off","aria-label":"Clé de cet appareil",style:{marginBottom:"0",flex:"1",minWidth:"0"}});
+  inpCle.addEventListener("input",function(e){d.cle=e.target.value.trim();d.test=null});
+  var test=null;
+  if(d.test&&d.test.ok)test=h("div",{className:"okbox"},"✅ Serveur joignable, clé acceptée. "+
+    (d.test.version?"Il porte déjà une sauvegarde : version "+d.test.version+(d.test.at?" du "+fmtDate(d.test.at):"")+"."
+                   :"Aucune sauvegarde encore : la première partira à l'enregistrement."));
+  else if(d.test)test=h("div",{className:"warnbox"},h("b",null,"⚠️ "),d.test.err);
+  function tester(){
+    var faute=urlServeurValide(d.url);
+    if(faute){d.test={err:faute};render();return}
+    if(!d.cle||d.cle.length<16){d.test={err:"La clé doit compter au moins 16 caractères."};render();return}
+    d.busy=true;d.test=null;render();
+    srvEtat({url:d.url,cle:d.cle}).then(function(r){d.test={ok:true,version:r.version,at:r.at}},function(err){
+      d.test={err:err.code==="cle"?"Clé refusée par le serveur : le fichier déposé porte l'empreinte d'une autre clé. "+
+        "Retéléchargez-le avec celle-ci, ou collez ici la clé d'origine."
+        :(err.code==="non-configure"?"Le fichier déposé n'a pas d'empreinte de clé : déposez celui que l'application vous remet.":err.message)};
+    }).then(function(){d.busy=false;render()});
+  }
+  var corps=h("div",null,
+    h("div",{className:"hint"},
+      "Ce qui part est le ",h("b",null,"même bloc chiffré")," que sur cet appareil : votre hébergement n'en voit que du bruit, ",
+      "et c'est votre phrase de passe qui l'ouvre. Il part ",h("b",null,"tout seul"),", une minute après vos changements, ",
+      "et le serveur garde ses trente versions précédentes."),
+    h("ol",{className:"steps",style:{marginTop:"10px"}},
+      h("li",null,"Téléchargez le fichier serveur : l'empreinte de la clé ci-dessous y est déjà inscrite."),
+      h("li",null,"Déposez-le sur votre hébergement, par exemple dans le dossier ",h("code",{style:{whiteSpace:"nowrap"}},"www/wonderstats/"),
+        " — espace client OVHcloud → Hébergements → FTP-SSH, ou un logiciel FTP comme FileZilla. PHP doit y être actif ",
+        "(il l'est sur les hébergements web OVHcloud)."),
+      h("li",null,"Collez ci-dessous l'adresse du fichier déposé, puis testez.")),
+    h("div",{className:"field"},h("span",null,"Clé de cet appareil"),
+      h("div",{className:"row-between",style:{gap:"6px"}},inpCle,
+        h("button",{className:"btn btn-ghost xs",type:"button","aria-label":d.voir?"Masquer la clé":"Afficher la clé",
+          onclick:function(){d.voir=!d.voir;render()}},d.voir?"🙈":"👁️"),
+        h("button",{className:"btn btn-ghost xs",type:"button","aria-label":"Copier la clé",
+          onclick:function(){copyText(d.cle);showToast("📋 Clé copiée")}},"📋"))),
+    h("div",{className:"btn-row",style:{margin:"6px 0 12px"}},
+      h("button",{className:"btn btn-primary sm",type:"button",onclick:function(){
+        if(!d.cle||d.cle.length<16){showToast("⚠️ La clé doit compter au moins 16 caractères",{tone:"warn"});return}
+        fichierServeur(d.cle).then(function(txt){
+          downloadText("wonderstats-sauvegarde.php",txt);
+          showToast("⬇️ Fichier serveur téléchargé — déposez-le sur votre hébergement",{tone:"ok",duree:5000});
+        },function(){showToast("⚠️ Impossible de préparer le fichier sur cet appareil",{tone:"danger"})});
+      }},"⬇️ Télécharger le fichier serveur"),
+      h("button",{className:"btn btn-ghost sm",type:"button",onclick:function(){
+        d.cle=nouvelleCleSrv();d.test=null;render();
+        showToast("🎲 Nouvelle clé — retéléchargez le fichier serveur et redéposez-le",{duree:5000});
+      }},"🎲 Nouvelle clé")),
+    champUrl(),
+    h("label",{className:"check-row",style:{display:"flex",alignItems:"center",gap:"8px",minHeight:"44px",marginBottom:"8px"}},
+      h("input",{type:"checkbox",checked:d.auto,style:{width:"22px",height:"22px",minHeight:"0",margin:"0"},
+        onchange:function(e){d.auto=!!e.target.checked}}),
+      h("span",null,"Envoyer automatiquement après mes changements")),
+    h("div",{className:"btn-row",style:{marginBottom:"10px"}},
+      h("button",{className:"btn btn-primary xs",type:"button",disabled:d.busy,onclick:tester},
+        d.busy?"⏳ Vérification…":"🔌 Tester")),
+    test,
+    h("div",{className:"muted",style:{marginTop:"10px"}},
+      "Un deuxième appareil (iPad, téléphone) ? Copiez cette clé, et collez-la ici sur l'autre appareil avec la même adresse : ",
+      "le fichier déjà déposé la reconnaîtra. La clé reste sur l'appareil, chiffrée avec vos données ; elle n'apparaît ",
+      "dans aucune sauvegarde exportée."));
+  var boutons=[h("button",{className:"btn btn-ghost full",type:"button",onclick:function(){state.modalDraft=null;closeModal()}},"Annuler")];
+  if(c)boutons.push(h("button",{className:"btn btn-danger-o full",type:"button",onclick:function(){
+    SECRETS.serveur=null;srvSale=false;srvPlanifier();state.modalDraft=null;srvPersister();closeModal();render();
+    showToast("Sauvegarde sur le serveur désactivée sur cet appareil");
+  }},"Oublier ce serveur"));
+  boutons.push(h("button",{id:"modalOk",className:"btn btn-save full",type:"button",onclick:function(){
+    var faute=urlServeurValide(d.url);
+    if(faute){showToast("⚠️ "+faute,{tone:"warn",duree:5000});return}
+    if(!d.cle||d.cle.length<16){showToast("⚠️ La clé doit compter au moins 16 caractères",{tone:"warn"});return}
+    var memeServeur=!!(c&&c.url===d.url&&c.cle===d.cle);
+    SECRETS.serveur={url:d.url,cle:d.cle,auto:!!d.auto,
+      version:memeServeur?(c.version||0):0,lastAt:memeServeur?c.lastAt:null,octets:memeServeur?c.octets:0,
+      enAttente:true,erreur:null,conflit:null};
+    var dt=d.test;
+    state.modalDraft=null;closeModal();
+    srvPersister();
+    /* Un serveur qui porte déjà une sauvegarde d'ailleurs : on ne
+       l'écrase pas d'office, on demande. Sinon, le premier envoi part. */
+    if(!memeServeur&&dt&&dt.ok&&dt.version){
+      SECRETS.serveur.conflit={version:dt.version,at:dt.at,appareil:""};
+      srvPersister();render();
+      showToast("☁️ Serveur enregistré — il porte déjà une sauvegarde : choisissez laquelle garder",{tone:"warn",duree:6000});
+      return;
+    }
+    srvSale=true;srvEchecs=0;srvPremierChangement=Date.now();
+    render();
+    srvEnvoyer(false).then(function(r){
+      showToast("☁️ Serveur enregistré — première sauvegarde envoyée (version "+r.version+")",{tone:"ok",duree:5000});render();
+    },function(err){
+      showToast("⚠️ Serveur enregistré, mais l'envoi a échoué : "+err.message,{tone:"danger",duree:7000});
+      srvPlanifier();render();
+    });
+  }},"Enregistrer"));
+  return sheetShell({title:"Sauvegarde sur mon serveur",buttons:boutons},corps);
+}
+
+/* Les versions que garde le serveur — la courante en tête. */
+function renderSrvVersionsModal(){
+  if(!srvPret())return sheetShell({title:"Versions sur le serveur",
+    buttons:[h("button",{className:"btn btn-ghost full",type:"button",onclick:closeModal},"Fermer")]},
+    emptyState({icon:"☁️",title:"Aucun serveur",small:true,sub:"Configurez d'abord la sauvegarde sur votre serveur."}));
+  var d=state.modalDraft;
+  if(!d||d.type!=="srvversions"){
+    d=state.modalDraft={type:"srvversions",liste:null,err:null};
+    srvAppel(srvCfg(),{action:"historique"}).then(function(r){d.liste=r.versions||[]},function(e){d.err=e.message})
+      .then(function(){if(state.modalType==="srvversions")render()});
+  }
+  var moi=devId(),corps=h("div",null);
+  if(d.err)corps.appendChild(h("div",{className:"warnbox"},"⚠️ "+d.err));
+  else if(!d.liste)corps.appendChild(h("div",{className:"muted"},"⏳ Lecture du serveur…"));
+  else if(!d.liste.length)corps.appendChild(emptyState({icon:"☁️",title:"Aucune sauvegarde",small:true,
+    sub:"Le serveur ne porte encore rien : la première partira après vos prochains changements."}));
+  else {
+    corps.appendChild(h("div",{className:"muted",style:{marginBottom:"8px"}},
+      "Le serveur garde ses trente dernières versions. En reprendre une précédente la renvoie comme version courante : "+
+      "celle d'aujourd'hui passe à l'historique, rien ne se perd."));
+    d.liste.forEach(function(v){
+      corps.appendChild(h("div",{className:"list-row"},
+        h("span",{className:"num-badge",style:{display:"inline-flex",alignItems:"center",justifyContent:"center",fontSize:"14px"}},String(v.version)),
+        h("div",{className:"body"},
+          h("div",{className:"pname"},fmtDate(v.at)+(v.courante?" · courante":"")),
+          h("div",{className:"psub"},[tailleLisible(v.octets||0),v.appareil===moi?"cet appareil":"un autre appareil"].join(" · "))),
+        h("button",{className:"btn btn-ghost xs",type:"button","aria-label":"Récupérer la version "+v.version,
+          onclick:function(){srvGesteRecuperer(v.courante?0:v.version,v.courante?"la version courante":"la version "+v.version)}},"Récupérer")));
+    });
+  }
+  return sheetShell({title:"Versions sur le serveur",
+    buttons:[h("button",{className:"btn btn-ghost full",type:"button",onclick:closeModal},"Fermer")]},corps);
+}
+
+/* Le fichier serveur, tel qu'il est dans le dépôt (server/ovh/) — la
+   suite « serveur » vérifie qu'ils ne divergent pas. Seule la ligne
+   CLE_EMPREINTE change au téléchargement. */
+var SRV_PHP=[
+  "<?php",
+  "/**",
+  " * WonderStats — sauvegarde automatique sur votre propre hébergement",
+  " * (OVHcloud, ou tout hébergement qui exécute PHP 7.4 ou plus récent).",
+  " *",
+  " * Ce fichier reçoit le BLOC CHIFFRÉ de l'application — le même que sur",
+  " * l'appareil, AES-GCM 256 — et le garde, avec ses versions précédentes.",
+  " * Il ne voit jamais une donnée lisible : c'est votre phrase de passe qui",
+  " * l'ouvre, et elle ne quitte pas l'appareil.",
+  " *",
+  " * Mise en place, une seule fois :",
+  " *   1. WonderStats : ⚙️ Réglages → 💾 Données → Sauvegarde sur mon",
+  " *      serveur → « Télécharger le fichier serveur ». Le fichier téléchargé",
+  " *      est CELUI-CI, avec l'empreinte de votre clé déjà inscrite plus bas.",
+  " *   2. Déposez-le sur votre hébergement, par exemple dans www/wonderstats/",
+  " *      (espace client OVHcloud → Hébergements → FTP-SSH, ou FileZilla).",
+  " *   3. Collez son adresse dans l'application, testez, enregistrez.",
+  " *",
+  " * Sans l'application, inscrivez vous-même dans CLE_EMPREINTE l'empreinte",
+  " * SHA-256 de votre clé :   printf '%s' 'VOTRE_CLE' | sha256sum",
+  " *",
+  " * Le contrat HTTP est décrit dans server/README.md du dépôt WonderStats,",
+  " * section « Sauvegarde sur votre serveur ».",
+  " */",
+  "",
+  "// L'empreinte SHA-256 de votre clé : 64 caractères hexadécimaux.",
+  "// Vide, le fichier refuse toute demande.",
+  "const CLE_EMPREINTE = '';",
+  "",
+  "// Où dorment les sauvegardes. Le dossier naît au premier envoi, protégé",
+  "// par un .htaccess : rien ne s'y lit depuis le web.",
+  "const DOSSIER = __DIR__ . '/wonderstats-donnees';",
+  "",
+  "// Combien de versions précédentes garder.",
+  "const HISTORIQUE = 30;",
+  "",
+  "// Taille maximale d'une sauvegarde, en octets.",
+  "const TAILLE_MAX = 40 * 1024 * 1024;",
+  "",
+  "// Qui peut appeler ce fichier depuis un navigateur. '*' : toute adresse,",
+  "// la clé fait la garde. Pour restreindre : 'https://gelo232.github.io'.",
+  "const ORIGINE = '*';",
+  "",
+  "header('Access-Control-Allow-Origin: ' . ORIGINE);",
+  "header('Access-Control-Allow-Methods: GET, POST, OPTIONS');",
+  "header('Access-Control-Allow-Headers: Content-Type');",
+  "header('Access-Control-Max-Age: 86400');",
+  "header('Cache-Control: no-store');",
+  "header('X-Content-Type-Options: nosniff');",
+  "",
+  "function repondre($code, $corps) {",
+  "  http_response_code($code);",
+  "  header('Content-Type: application/json; charset=utf-8');",
+  "  echo json_encode($corps, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);",
+  "  exit;",
+  "}",
+  "function echec($code, $message, $plus = array()) {",
+  "  repondre($code, array_merge(array('ok' => false, 'erreur' => $message), $plus));",
+  "}",
+  "function maintenant() { return gmdate('Y-m-d\\TH:i:s\\Z'); }",
+  "",
+  "$methode = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET';",
+  "if ($methode === 'OPTIONS') { http_response_code(204); exit; }",
+  "",
+  "// GET : le fichier est là et répond. Rien sur les données.",
+  "if ($methode === 'GET') {",
+  "  repondre(200, array('ok' => true, 'service' => 'wonderstats-sauvegarde', 'protocole' => 1,",
+  "    'configure' => (bool)preg_match('/^[0-9a-f]{64}$/', CLE_EMPREINTE)));",
+  "}",
+  "if ($methode !== 'POST') echec(405, 'Méthode non prise en charge');",
+  "",
+  "$annonce = isset($_SERVER['CONTENT_LENGTH']) ? (int)$_SERVER['CONTENT_LENGTH'] : 0;",
+  "if ($annonce > TAILLE_MAX + 4096) echec(413, 'Sauvegarde trop volumineuse pour ce serveur', array('code' => 'taille'));",
+  "$brut = file_get_contents('php://input');",
+  "if ($brut === false || $brut === '') {",
+  "  // Un corps vide sur une requête annoncée pleine : la limite de PHP",
+  "  // (post_max_size) l'a coupé avant nous.",
+  "  if ($annonce > 0) echec(413, 'Sauvegarde trop volumineuse pour ce serveur (post_max_size)', array('code' => 'taille'));",
+  "  echec(400, 'Demande vide');",
+  "}",
+  "if (strlen($brut) > TAILLE_MAX + 4096) echec(413, 'Sauvegarde trop volumineuse pour ce serveur', array('code' => 'taille'));",
+  "",
+  "// La première ligne porte la demande ; le reste, le bloc chiffré tel quel.",
+  "$coupe = strpos($brut, \"\\n\");",
+  "$tete = ($coupe === false) ? $brut : substr($brut, 0, $coupe);",
+  "$bloc = ($coupe === false) ? '' : substr($brut, $coupe + 1);",
+  "unset($brut);",
+  "$demande = json_decode($tete, true);",
+  "if (!is_array($demande)) echec(400, 'Demande illisible');",
+  "",
+  "if (!preg_match('/^[0-9a-f]{64}$/', CLE_EMPREINTE))",
+  "  echec(503, \"Fichier non configuré : l'empreinte de la clé manque (CLE_EMPREINTE)\", array('code' => 'non-configure'));",
+  "$cle = (isset($demande['cle']) && is_string($demande['cle'])) ? $demande['cle'] : '';",
+  "if ($cle === '' || !hash_equals(CLE_EMPREINTE, hash('sha256', $cle))) {",
+  "  usleep(400000);",
+  "  echec(401, 'Clé refusée', array('code' => 'cle'));",
+  "}",
+  "",
+  "function preparer() {",
+  "  if (!is_dir(DOSSIER) && !@mkdir(DOSSIER, 0700, true))",
+  "    echec(500, \"Impossible de créer le dossier des sauvegardes : l'hébergement refuse l'écriture à côté de ce fichier\", array('code' => 'ecriture'));",
+  "  if (!is_dir(DOSSIER . '/historique')) @mkdir(DOSSIER . '/historique', 0700, true);",
+  "  if (!is_file(DOSSIER . '/.htaccess'))",
+  "    @file_put_contents(DOSSIER . '/.htaccess',",
+  "      \"<IfModule mod_authz_core.c>\\n  Require all denied\\n</IfModule>\\n\" .",
+  "      \"<IfModule !mod_authz_core.c>\\n  Order allow,deny\\n  Deny from all\\n</IfModule>\\n\");",
+  "  if (!is_file(DOSSIER . '/index.html')) @file_put_contents(DOSSIER . '/index.html', '');",
+  "}",
+  "function lireJson($fichier) {",
+  "  if (!is_file($fichier)) return null;",
+  "  $v = json_decode((string)file_get_contents($fichier), true);",
+  "  return is_array($v) ? $v : null;",
+  "}",
+  "// Écrire sans jamais laisser un fichier à moitié écrit : un fichier",
+  "// temporaire, puis un renommage, qui est atomique.",
+  "function ecrireAtomique($fichier, $contenu) {",
+  "  $tmp = $fichier . '.tmp';",
+  "  if (@file_put_contents($tmp, $contenu) === false || !@rename($tmp, $fichier))",
+  "    echec(500, \"Écriture impossible sur l'hébergement (espace plein ou droits)\", array('code' => 'ecriture'));",
+  "}",
+  "function verrou($exclusif) {",
+  "  preparer();",
+  "  $v = @fopen(DOSSIER . '/.verrou', 'c');",
+  "  if ($v) flock($v, $exclusif ? LOCK_EX : LOCK_SH);",
+  "  return $v;",
+  "}",
+  "",
+  "$action = isset($demande['action']) ? $demande['action'] : '';",
+  "",
+  "if ($action === 'etat') {",
+  "  $v = verrou(false);",
+  "  $etat = lireJson(DOSSIER . '/etat.json');",
+  "  $hist = lireJson(DOSSIER . '/historique.json');",
+  "  repondre(200, array('ok' => true,",
+  "    'version' => $etat ? (int)$etat['version'] : 0,",
+  "    'at' => $etat ? $etat['at'] : null,",
+  "    'octets' => $etat ? (int)$etat['octets'] : 0,",
+  "    'appareil' => $etat ? $etat['appareil'] : '',",
+  "    'historique' => $hist ? count($hist) : 0,",
+  "    'tailleMax' => TAILLE_MAX));",
+  "}",
+  "",
+  "if ($action === 'envoyer') {",
+  "  if ($bloc === '') echec(400, 'Aucune sauvegarde dans la demande');",
+  "  $lu = json_decode($bloc, true);",
+  "  if (!is_array($lu) || !isset($lu['ct']) || !isset($lu['iv']) || !is_string($lu['ct']))",
+  "    echec(400, \"Ce n'est pas une sauvegarde chiffrée de WonderStats\");",
+  "  unset($lu);",
+  "  $base = isset($demande['base']) ? (int)$demande['base'] : 0;",
+  "  $forcer = !empty($demande['forcer']);",
+  "  $v = verrou(true);",
+  "  $etat = lireJson(DOSSIER . '/etat.json');",
+  "  $courante = $etat ? (int)$etat['version'] : 0;",
+  "  // Un autre appareil a déposé depuis la dernière fois que celui-ci a",
+  "  // lu ou écrit : on n'écrase pas en silence, on le dit.",
+  "  if (!$forcer && $courante !== $base)",
+  "    echec(409, 'Une sauvegarde plus récente a été déposée depuis un autre appareil', array('code' => 'conflit',",
+  "      'version' => $courante, 'at' => $etat ? $etat['at'] : null, 'appareil' => $etat ? $etat['appareil'] : ''));",
+  "  // La version qu'on remplace passe à l'historique : rien ne se perd.",
+  "  $hist = lireJson(DOSSIER . '/historique.json');",
+  "  if (!$hist) $hist = array();",
+  "  if ($courante > 0 && is_file(DOSSIER . '/courante.json')) {",
+  "    @copy(DOSSIER . '/courante.json', DOSSIER . '/historique/' . $courante . '.json');",
+  "    $hist[] = array('version' => $courante, 'at' => $etat['at'], 'octets' => (int)$etat['octets'], 'appareil' => $etat['appareil']);",
+  "    while (count($hist) > HISTORIQUE) {",
+  "      $vieux = array_shift($hist);",
+  "      @unlink(DOSSIER . '/historique/' . (int)$vieux['version'] . '.json');",
+  "    }",
+  "  }",
+  "  ecrireAtomique(DOSSIER . '/courante.json', $bloc);",
+  "  $nouvel = array('version' => $courante + 1, 'at' => maintenant(), 'octets' => strlen($bloc),",
+  "    'appareil' => substr(isset($demande['appareil']) ? (string)$demande['appareil'] : '', 0, 80),",
+  "    'app' => substr(isset($demande['app']) ? (string)$demande['app'] : '', 0, 20));",
+  "  ecrireAtomique(DOSSIER . '/historique.json', json_encode($hist, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));",
+  "  ecrireAtomique(DOSSIER . '/etat.json', json_encode($nouvel, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));",
+  "  repondre(200, array('ok' => true, 'version' => $nouvel['version'], 'at' => $nouvel['at'], 'octets' => $nouvel['octets']));",
+  "}",
+  "",
+  "if ($action === 'lire') {",
+  "  $v = verrou(false);",
+  "  $etat = lireJson(DOSSIER . '/etat.json');",
+  "  if (!$etat) echec(404, 'Aucune sauvegarde sur ce serveur', array('code' => 'vide'));",
+  "  $voulue = isset($demande['version']) ? (int)$demande['version'] : 0;",
+  "  $meta = $etat;",
+  "  $fichier = DOSSIER . '/courante.json';",
+  "  if ($voulue && $voulue !== (int)$etat['version']) {",
+  "    $meta = null;",
+  "    foreach ((lireJson(DOSSIER . '/historique.json') ?: array()) as $h) if ((int)$h['version'] === $voulue) $meta = $h;",
+  "    if (!$meta) echec(404, \"Cette version n'est plus sur le serveur\", array('code' => 'vide'));",
+  "    $fichier = DOSSIER . '/historique/' . $voulue . '.json';",
+  "  }",
+  "  $contenu = is_file($fichier) ? file_get_contents($fichier) : false;",
+  "  if ($contenu === false || $contenu === '') echec(500, 'Sauvegarde illisible sur le serveur', array('code' => 'ecriture'));",
+  "  http_response_code(200);",
+  "  header('Content-Type: application/json; charset=utf-8');",
+  "  // Le bloc repart tel qu'il est arrivé : on ne le relit pas pour le réécrire.",
+  "  echo '{\"ok\":true,\"version\":' . (int)$meta['version'] . ',\"at\":' . json_encode($meta['at']) .",
+  "    ',\"octets\":' . (int)$meta['octets'] . ',\"bloc\":' . $contenu . '}';",
+  "  exit;",
+  "}",
+  "",
+  "if ($action === 'historique') {",
+  "  $v = verrou(false);",
+  "  $etat = lireJson(DOSSIER . '/etat.json');",
+  "  $hist = lireJson(DOSSIER . '/historique.json') ?: array();",
+  "  $liste = array();",
+  "  if ($etat) $liste[] = array('version' => (int)$etat['version'], 'at' => $etat['at'], 'octets' => (int)$etat['octets'],",
+  "    'appareil' => $etat['appareil'], 'courante' => true);",
+  "  foreach (array_reverse($hist) as $h) $liste[] = array('version' => (int)$h['version'], 'at' => $h['at'],",
+  "    'octets' => (int)$h['octets'], 'appareil' => $h['appareil'], 'courante' => false);",
+  "  repondre(200, array('ok' => true, 'versions' => $liste));",
+  "}",
+  "",
+  "echec(400, 'Action inconnue — attendu etat, envoyer, lire ou historique');"
+].join("\n")+"\n";
+
 /* ══ PERSISTANCE ═══════════════════════════════════════════════ */
 var SK="wonderstats_v3", SK_UI="wonderstats_ui_v3", SK_INBOX="wonderstats_inbox_v3";
 var LEGACY_KEYS=["vball_mt_v2","vball_mt_v1"];
@@ -3892,6 +4599,8 @@ function updateIndicators(saving){
 function scheduleAutoSave(){
   if(autoSaveTimer)clearTimeout(autoSaveTimer);
   modifieDepuisSauvegarde=true;
+  viderProjections();
+  srvMarquer();
   updateIndicators(true);
   scheduleOpsJournal();
   autoSaveTimer=setTimeout(function(){
@@ -3919,6 +4628,8 @@ function purgerApres(promesse){
 function saveNow(){
   if(autoSaveTimer){clearTimeout(autoSaveTimer);autoSaveTimer=null}
   modifieDepuisSauvegarde=true;
+  viderProjections();
+  srvMarquer();
   return purgerApres(saveAll());
 }
 /* Changer d'onglet, de volet, de tri ou de filtre ne touche pas à `DB` :
@@ -4265,6 +4976,12 @@ function attachOrphanSessions(sq){
   });
 }
 
+/* La sous-équipe d'une ligne de relevé voyage avec elle : le littéral
+   de normalizeSquad détruit toute clé qu'il ne nomme pas. */
+function avecSousEquipe(dest,src){
+  if(src&&typeof src.subteamId==="string"&&src.subteamId)dest.subteamId=src.subteamId;
+  return dest;
+}
 function normalizeSquad(sq,knownPlayers){
   sq=Object.assign(mkSquad(),sq);
   var dansEquipeBrut={};(sq.playerIds||[]).forEach(function(pid){dansEquipeBrut[pid]=true});
@@ -4305,8 +5022,8 @@ function normalizeSquad(sq,knownPlayers){
       result:(se.result&&se.result.sets)?{sets:se.result.sets.filter(function(x){
         return x&&isFinite(x.us)&&isFinite(x.them)}).map(function(x){
         return {us:Math.max(0,Math.round(x.us)),them:Math.max(0,Math.round(x.them))}})}:mkResult(),
-      entries:(se.entries||[]).map(function(en){return {playerId:en.playerId,name:en.name||"",
-        number:cleanNum(en.number),position:en.position||"",stats:normStats(en.stats)}}),
+      entries:(se.entries||[]).map(function(en){return avecSousEquipe({playerId:en.playerId,name:en.name||"",
+        number:cleanNum(en.number),position:en.position||"",stats:normStats(en.stats)},en)}),
       /* ⚠ Ce littéral DÉTRUIT toute clé qu'il ne nomme pas. Sans ces deux
          lignes, la ventilation par set disparaîtrait à chaque chargement,
          en silence.
@@ -4319,7 +5036,7 @@ function normalizeSquad(sq,knownPlayers){
       sets:(Array.isArray(se.sets)?se.sets:[]).map(function(s,i){
         return {index:i,
           entries:((s&&s.entries)||[]).filter(function(x){return x&&x.playerId})
-            .map(function(x){return {playerId:x.playerId,stats:normStats(x.stats)}}),
+            .map(function(x){return avecSousEquipe({playerId:x.playerId,stats:normStats(x.stats)},x)}),
           us:0,them:0,reconciled:!!(s&&s.reconciled)};
       }),
       splitAt:se.splitAt||null,
@@ -4578,7 +5295,7 @@ function migrateSquadV6(sq){
       var sc=((se.result&&se.result.sets)||[])[i]||{us:0,them:0};
       s.index=i;s.us=sc.us||0;s.them=sc.them||0;
       s.entries=(s.entries||[]).filter(function(x){return x&&x.playerId})
-        .map(function(x){return {playerId:x.playerId,stats:normStats(x.stats)}});
+        .map(function(x){return avecSousEquipe({playerId:x.playerId,stats:normStats(x.stats)},x)});
     });
     if(sessionIsSplit(se))reconcileSessionTotals(se);
   });
@@ -6569,6 +7286,13 @@ function mergeDB(inc){
     sq.subteams.forEach(function(st){
       st.playerIds=st.playerIds.map(rp);
       (st.lineups||[]).forEach(function(l){l.playerIds=(l.playerIds||[]).map(rp)});
+      /* Rôles et numéros de maillot sont rangés par athlète : leurs clés
+         se remappent comme le reste, sinon ils tombent au premier
+         passage de normSubteams. */
+      ["roles","maillots"].forEach(function(k){
+        if(!st[k]||typeof st[k]!=="object")return;
+        var o={};Object.keys(st[k]).forEach(function(pid){o[rp(pid)]=st[k][pid]});st[k]=o;
+      });
     });
     var ns={};Object.keys(sq.stats).forEach(function(pid){ns[rp(pid)]=sq.stats[pid]});sq.stats=ns;
     sq.sessions.forEach(function(se){se.entries.forEach(function(en){en.playerId=rp(en.playerId)})});
@@ -7710,7 +8434,8 @@ function coffreAuLarge(){return !!boxIDB}
 function tailleLisible(n){
   if(n<1024)return n+" o";
   if(n<1024*1024)return Math.round(n/1024)+" Ko";
-  return (Math.round(n/1024/1024*10)/10)+" Mo";
+  /* « 2,1 Mo » : la virgule décimale, en français. */
+  return String(Math.round(n/1024/1024*10)/10).replace(".",",")+" Mo";
 }
 /* Deux fenêtres, deux versions, et rien qui puisse les départager tout
    seul. On expose le choix, et le prix de chaque côté. */
@@ -9051,6 +9776,9 @@ function navTo(r){
     state.seasonSection=SECTION_BY_KEY[r.section]?r.section:null;
   }
   state.sortBy=null;state.pickMode=null;state.picked=[];
+  /* « Combiner » est un geste en cours, pas un réglage : changer
+     d'écran le referme. Le choix fait, lui, suit. */
+  state.seCombiner=false;
   saveNow();render();
 }
 /* Remonter d'un cran : d'une partie au tableau de bord, du tableau
@@ -9092,6 +9820,7 @@ function navToSection(k){
   state.seasonSection=SECTION_BY_KEY[k]?k:null;
   state.tab="season";
   state.sortBy=null;state.pickMode=null;state.picked=[];
+  state.seCombiner=false;
   saveUI();render();
 }
 function navBackToHub(){
@@ -9149,7 +9878,9 @@ function sectionSummary(sq,k){
      « 12 · 12 relevés » : le nombre d'athlètes au-dessus du nombre de
      relevés, deux chiffres sans rapport, et ni l'un ni l'autre un bilan. */
   if(k==="recap"){
-    var comp=sessionsCompetition(sq),bR=bilanPerimetre(mkScope("",comp,null,null,"tout"));
+    /* Le tableau de bord ne montre pas la barre des sous-équipes : il
+       dit toute l'équipe, quoi qu'on lise ailleurs. */
+    var comp=sessionsCompetition(sq),bR=bilanPerimetre(mkScope("",comp,null,null,"tout",{brut:true}));
     var nR=bR.win+bR.loss+bR.draw,nE=sessionsOfSection(sq,"training").length;
     if(nR)return {val:bR.win+"–"+bR.loss+(bR.draw?"–"+bR.draw:""),
       sub:"bilan V–D"+(bR.draw?"–N":"")+" · "+plural(nR,"match"),
@@ -10337,23 +11068,148 @@ function renderPartTournaments(sq){
    chercher pour passer de l'équipe à l'athlète.
    ══════════════════════════════════════════════════════════════ */
 
+/* ── À quelle sous-équipe appartient un geste ──────────────────────
+   Chaque ligne d'un relevé — une athlète, dans un set — porte la
+   sous-équipe pour laquelle elle jouait (`subteamId`), inscrite à la
+   saisie d'après la sous-équipe choisie : on relève l'Équipe B, ses
+   gestes sont ceux de l'Équipe B, remplaçantes et soutiens compris. Une
+   ligne qui n'en porte pas — relevée sur « Toute l'équipe », ou avant
+   la v7.27 — appartient à la sous-équipe PRINCIPALE de l'athlète : c'est
+   ce que lisait la v7.26, et rien ne change sous les yeux. Un set relevé
+   sous la mauvaise sous-équipe se corrige dans sa fenêtre (« ✎ » de la
+   bande des sets).
+
+   Lire une ou plusieurs sous-équipes, c'est ne garder que leurs lignes :
+   un match où elles n'ont aucun geste n'est pas le leur, ni son bilan.
+   Un match relevé sans aucun geste — son score seul — reste partout : on
+   ne sait pas qui l'a joué. */
+/* La sous-équipe à inscrire sur une ligne qui naît pendant la saisie :
+   celle qu'on relève ; quand plusieurs sont choisies, sa principale si
+   elle en est, sinon la première dont elle fait partie. Rien quand on
+   relève toute l'équipe. */
+function seDeSaisie(sq,pid){
+  var l=sousEquipesActives(sq);
+  if(!l.length)return "";
+  if(l.length===1)return l[0].id;
+  var p=subteamOf(sq,pid);
+  if(p&&l.indexOf(p)!==-1)return p.id;
+  for(var i=0;i<l.length;i++)if(roleDans(l[i],pid))return l[i].id;
+  return "";
+}
+/* pid → identifiant de sa sous-équipe principale. */
+function cartePrincipales(sq){
+  var o={};
+  (sq&&sq.subteams||[]).forEach(function(st){
+    st.playerIds.forEach(function(pid){if(!o[pid]&&roleDans(st,pid)==="principale")o[pid]=st.id});
+  });
+  return o;
+}
+/* La sous-équipe d'une ligne : la sienne si elle existe encore, sinon la
+   principale de l'athlète, sinon aucune (""). */
+function seDeLigne(sq,x,princ){
+  var id=x&&x.subteamId;
+  if(id&&subteamById(sq,id))return id;
+  princ=princ||cartePrincipales(sq);
+  return (x&&princ[x.playerId])||"";
+}
+/* Le filtre lu : {idDeSousEquipe:true}, ou null pour toute l'équipe. */
+function filtreStatsSE(sq){
+  var l=sousEquipesActives(sq);
+  if(!l.length)return null;
+  var o={};l.forEach(function(st){o[st.id]=true});
+  return o;
+}
+/* Une session vue par les sous-équipes choisies : les mêmes sets, aux
+   mêmes rangs, mais leurs seules lignes ; un total refait sur elles. On
+   n'écrit JAMAIS dans une projection — `_src` mène à l'original, que
+   tout geste d'écriture doit viser. null : elles n'y ont rien joué. */
+function projeterSession(sq,se,F,princ){
+  var connus={};(sq.subteams||[]).forEach(function(st){connus[st.id]=1});
+  var vues=0,gardees=0;
+  function garde(x){
+    vues++;
+    var id=(x.subteamId&&connus[x.subteamId])?x.subteamId:(princ[x.playerId]||"");
+    if(F[id]){gardees++;return true}
+    return false;
+  }
+  var p=Object.assign({},se);
+  p._src=se;p._proj=true;
+  if(sessionIsSplit(se)){
+    var somme={},ordre=[];
+    p.sets=se.sets.map(function(b){
+      var c=Object.assign({},b);
+      c.entries=(b.entries||[]).filter(garde);
+      c.entries.forEach(function(x){
+        if(!somme[x.playerId]){somme[x.playerId]=emptyS();ordre.push(x.playerId)}
+        addStats(somme[x.playerId],normStats(x.stats));
+      });
+      return c;
+    });
+    var meta={};(se.entries||[]).forEach(function(en){meta[en.playerId]=en});
+    p.entries=ordre.map(function(pid){
+      var m=meta[pid]||{};
+      return {playerId:pid,name:m.name||"",number:m.number||"",position:m.position||"",stats:somme[pid]};
+    });
+  } else {
+    p.entries=(se.entries||[]).filter(garde);
+  }
+  if(vues&&!gardees)return null;
+  /* Aucun geste de personne : son score compte pour toutes. */
+  p._muet=!vues;
+  return p;
+}
+/* Les projections d'un même rendu se calculent une fois. Le cache tombe
+   à chaque rendu et à chaque écriture. */
+var PROJ_CACHE=null;
+function viderProjections(){PROJ_CACHE=null}
+function projeterSessions(sq,sessions){
+  var F=filtreStatsSE(sq);
+  if(!F)return sessions;
+  var cle=Object.keys(F).sort().join(",");
+  if(!PROJ_CACHE||PROJ_CACHE.cle!==cle||PROJ_CACHE.sq!==sq||typeof Map==="undefined")
+    PROJ_CACHE={cle:cle,sq:sq,map:(typeof Map!=="undefined")?new Map():null,princ:cartePrincipales(sq)};
+  var out=[];
+  sessions.forEach(function(se){
+    var src=(se&&se._src)||se,p;
+    if(PROJ_CACHE.map&&PROJ_CACHE.map.has(src))p=PROJ_CACHE.map.get(src);
+    else {p=projeterSession(sq,src,F,PROJ_CACHE.princ);if(PROJ_CACHE.map)PROJ_CACHE.map.set(src,p)}
+    if(p)out.push(p);
+  });
+  return out;
+}
+
 /* Un PÉRIMÈTRE de lecture : les relevés retenus, et éventuellement
    un seul set d'une seule session. Tout s'en déduit. */
 /* `niveau` : "tout" | "rencontre" | "match" | "set" — ce qui dit
-   quels enfants le périmètre a (voir enfantsDuPerimetre). */
-function mkScope(label,sessions,session,setIdx,niveau){
-  return {label:label||"",sessions:sessions||[],
-          session:session||null,setIdx:(setIdx==null?null:setIdx),
-          niveau:niveau||(setIdx!=null?"set":"tout")};
+   quels enfants le périmètre a (voir enfantsDuPerimetre).
+
+   Deux listes, et la règle qui les sépare :
+     sessions / session — les ORIGINAUX : ce qu'on ouvre, déplace,
+       corrige, supprime ; on n'écrit que là ;
+     lues / lue — ce qu'on LIT : les mêmes, vus par les sous-équipes
+       choisies (projeterSessions). Sans sous-équipe choisie, ce sont
+       les mêmes objets.
+   opts.brut : lire toute l'équipe quoi qu'on ait choisi (le tableau de
+   bord, qui ne montre pas la barre des sous-équipes). */
+function mkScope(label,sessions,session,setIdx,niveau,opts){
+  var orig=(sessions||[]).map(function(se){return (se&&se._src)||se});
+  var s0=session?(session._src||session):null;
+  var sq=(opts&&opts.brut)?null:curSquad();
+  var lues=sq?projeterSessions(sq,orig):orig;
+  var lue=s0?(sq?(projeterSessions(sq,[s0])[0]||null):s0):null;
+  return {label:label||"",sessions:orig,lues:lues,
+          session:s0,lue:lue,setIdx:(setIdx==null?null:setIdx),
+          niveau:niveau||(setIdx!=null?"set":"tout"),
+          filtre:sq?filtreStatsSE(sq):null};
 }
 /* Les compteurs d'une athlète sur le périmètre. Un set précis passe
    par setsOfSession, seul accesseur autorisé : une session d'avant
    la ventilation y rend son total, marqué « non ventilé ». */
 function scopeStats(scope,pid){
   if(scope.session&&scope.setIdx!=null)
-    return statsOfSessionSet(scope.session,scope.setIdx,pid);
+    return statsOfSessionSet(scope.lue,scope.setIdx,pid);
   var out=emptyS();
-  scope.sessions.forEach(function(se){
+  scope.lues.forEach(function(se){
     (se.entries||[]).forEach(function(en){
       if(en.playerId===pid)addStats(out,en.stats);
     });
@@ -10362,17 +11218,17 @@ function scopeStats(scope,pid){
 }
 /* Les compteurs de l'équipe : la somme des athlètes, jamais une
    donnée à part. */
-/* `per` : le périmètre de sous-équipe (perimetreSE), ou rien pour
-   l'équipe entière. Une sous-équipe se compte comme l'équipe, sur ses
-   seules athlètes. */
+/* `per` : un ensemble d'athlètes ({pid:true}) qui borne encore la somme,
+   ou rien. Les sous-équipes choisies bornent déjà ce qu'on lit (lues) :
+   l'appelant n'a plus à les redire. */
 function scopeTeamStats(scope,per){
   var out=emptyS();
   if(scope.session&&scope.setIdx!=null){
-    var blocs=setsOfSession(scope.session),b=blocs[scope.setIdx];
+    var blocs=setsOfSession(scope.lue),b=blocs[scope.setIdx];
     (b?b.entries:[]).forEach(function(x){if(!per||per[x.playerId])addStats(out,x.stats)});
     return out;
   }
-  scope.sessions.forEach(function(se){
+  scope.lues.forEach(function(se){
     (se.entries||[]).forEach(function(en){if(!per||per[en.playerId])addStats(out,en.stats)});
   });
   return out;
@@ -10382,10 +11238,10 @@ function scopeTeamStats(scope,per){
 function scopePlayers(sq,scope,per){
   var vus={};
   if(scope.session&&scope.setIdx!=null){
-    var blocs=setsOfSession(scope.session),b=blocs[scope.setIdx];
+    var blocs=setsOfSession(scope.lue),b=blocs[scope.setIdx];
     (b?b.entries:[]).forEach(function(x){vus[x.playerId]=true});
   } else {
-    scope.sessions.forEach(function(se){
+    scope.lues.forEach(function(se){
       (se.entries||[]).forEach(function(en){vus[en.playerId]=true});
     });
   }
@@ -10399,7 +11255,7 @@ function scopePlayers(sq,scope,per){
 function scopeRecord(scope){
   var r={win:0,loss:0,draw:0};
   if(scope.setIdx!=null)return r;
-  scope.sessions.forEach(function(se){
+  scope.lues.forEach(function(se){
     var o=issueDe(se);
     if(o==="win")r.win++;else if(o==="loss")r.loss++;else if(o==="draw")r.draw++;
   });
@@ -10554,7 +11410,7 @@ function setsJouesSe(se,qui){
 function jeuDuPerimetre(scope,qui){
   if(scope.niveau==="set")return {matchs:1,sets:1};
   var m=0,s=0;
-  scope.sessions.forEach(function(se){
+  scope.lues.forEach(function(se){
     if(!aJoue(se,qui))return;
     m++;s+=setsJouesSe(se,qui);
   });
@@ -10740,7 +11596,10 @@ function tableauStats(lignes,opts){
    choisi), puis chaque athlète qui y a un relevé, dans l'ordre du
    roster. Rend aussi les postes présents, pour le filtre. */
 function lignesPerimetre(sq,scope,src){
-  var per=perimetreSE(sq),stSE=sousEquipeActive(sq);
+  /* Les sous-équipes choisies bornent déjà ce qu'on lit (scope.lues) :
+     une remplaçante y apparaît avec ses seuls gestes d'ici, et la ligne
+     de tête reste la somme des lignes dessous. */
+  var per=null,nomSE=nomSelectionSE(sq);
   /* Aux Entraînements, une athlète suit des séances : « OH · 2 matchs »
      y comptait des séances sous le nom de matchs. */
   var unite=perimetreEntrainement(sq,scope)?"séance":"match";
@@ -10753,7 +11612,7 @@ function lignesPerimetre(sq,scope,src){
   if(poste){stTete=emptyS();choisies.forEach(function(pid){addStats(stTete,scopeStats(scope,pid))})}
   else stTete=scopeTeamStats(scope,per);
   var out=[{id:"__equipe",
-    label:poste?(poste==="NONE"?"Sans poste":(POS_LABELS[poste]||poste)):(stSE?stSE.name:"Équipe"),
+    label:poste?(poste==="NONE"?"Sans poste":(POS_LABELS[poste]||poste)):(nomSE||"Équipe"),
     sub:plural(choisies.length,"athlète"),stats:stTete,jeu:jeuDuPerimetre(scope,poste?ensembleDe(choisies):per),fixe:true,
     onclick:poste?null:function(){ouvrirFiche("__equipe",src)}}];
   choisies.forEach(function(pid){
@@ -10854,8 +11713,8 @@ function xpPartie(scope){
   return s?s.label:"";
 }
 function xpNom(sq,scope){
-  var st=sousEquipeActive(sq);
-  return safeName(String(xpPartie(scope)||scope.label||"").replace(/^[^0-9A-Za-zÀ-ÿ]+/,""))+(st?"-"+safeName(st.name):"");
+  var nom=nomSelectionSE(sq);
+  return safeName(String(xpPartie(scope)||scope.label||"").replace(/^[^0-9A-Za-zÀ-ÿ]+/,""))+(nom?"-"+safeName(nom):"");
 }
 /* ── Le barème ───────────────────────────────────────────────────
    Ce que vaut un geste dans l'efficacité de sa famille : +1 s'il est
@@ -10997,7 +11856,7 @@ function xpScoreMatch(se){
 /* ③ Le détail : une ligne par athlète et par étape — match ou set —,
    dans l'ordre où ils ont été joués. L'équipe ouvre chaque étape. */
 function xpDetail(sq,scope,src,pas){
-  var etapes=sequenceEvolution(sq,scope,pas),per=perimetreSE(sq),r=lignesPerimetre(sq,scope,src);
+  var etapes=sequenceEvolution(sq,scope,pas),per=null,r=lignesPerimetre(sq,scope,src);
   var tete=r.lignes[0],athletes=r.lignes.filter(function(l){return !l.fixe});
   var entr=perimetreEntrainement(sq,scope);
   var cols=[{t:"Étape",g:true},{t:pas==="set"?"Set":(entr?"Séance":"Match"),g:true},{t:"Date",g:true},
@@ -11070,7 +11929,7 @@ function contenusExport(sq,scope,src){
      sub:"Chaque geste de chaque famille avec son barème, les efficacités, points et fautes, "+(entr?"séances":"matchs")+" et sets joués"},
     {k:"gestes",ico:"⚖️",l:"Le barème et les volumes par geste",
      sub:"Ce que vaut chaque geste (+1, 0, −1, point ou faute directe) et combien de fois il a été relevé — l'équipe, puis chaque athlète"}];
-  if(scope.niveau!=="match"&&scope.niveau!=="set"&&scope.sessions.length)
+  if(scope.niveau!=="match"&&scope.niveau!=="set"&&scope.lues.length)
     out.push({k:"match",ico:"🗂️",l:"Le détail par "+(entr?"séance":"match"),
       sub:"Une ligne par athlète et par "+(entr?"séance":"match")+" — pour un tableau croisé"});
   if(scope.niveau!=="set"&&sequenceEvolution(sq,scope,"set").length)
@@ -11101,17 +11960,17 @@ function formatsExport(){
 /* Ce que dit l'en-tête d'une feuille imprimée : l'équipe, la saison,
    le périmètre, ce qu'il a donné. */
 function xpEntete(sq,scope,src){
-  var eq=equipeDe(sq),sa=seasonById(sq.seasonId),st=sousEquipeActive(sq),r=lignesPerimetre(sq,scope,src);
-  var jours=scope.sessions.map(function(se){return se.day||dayOf(se.date)||""}).filter(Boolean).sort();
+  var eq=equipeDe(sq),sa=seasonById(sq.seasonId),nomSE=nomSelectionSE(sq),r=lignesPerimetre(sq,scope,src);
+  var jours=scope.lues.map(function(se){return se.day||dayOf(se.date)||""}).filter(Boolean).sort();
   var entr=perimetreEntrainement(sq,scope);
   var partie=xpPartie(scope);
   var bits=[scope.label==="Tout"?(partie?partie+" — toutes les rencontres":"Toutes les rencontres"):scope.label,
-    st?"« "+st.name+" »":null,
+    nomSE?"« "+nomSE+" »":null,
     r.poste?"poste "+(r.poste==="NONE"?"sans poste":(POS_LABELS[r.poste]||r.poste)):null];
   var faits=[];
   if(jours.length)faits.push(jours[0]===jours[jours.length-1]?fmtShortDay(jours[0])
     :"du "+fmtShortDay(jours[0])+" au "+fmtShortDay(jours[jours.length-1]));
-  if(scope.niveau!=="set"&&scope.niveau!=="match")faits.push(plural(scope.sessions.length,entr?"séance":"match"));
+  if(scope.niveau!=="set"&&scope.niveau!=="match")faits.push(plural(scope.lues.length,entr?"séance":"match"));
   if(!entr&&scope.niveau!=="set"){
     var b=bilanPerimetre(scope),n=b.win+b.loss+b.draw;
     if(scope.niveau==="match"&&scope.sessions[0])faits.push(xpScoreMatch(scope.sessions[0]));
@@ -11273,7 +12132,7 @@ function legendeStats(fam,mode){
 }
 /* Le bloc complet : titre et export, élément, mode et poste, tableau. */
 function blocStatistiques(sq,scope,src){
-  var stSE=sousEquipeActive(sq),fam=familleLue(),mode=modeLu(scope,fam);
+  var nomSE=nomSelectionSE(sq),fam=familleLue(),mode=modeLu(scope,fam);
   var r=lignesPerimetre(sq,scope,src);
   var total=sumStats(r.lignes[0].stats);
   var cle=src+"-"+(seasonSection()||"");
@@ -11294,7 +12153,7 @@ function blocStatistiques(sq,scope,src){
   var bascule=pd.length?h("div",{className:"st-vue"},segmented({label:"Lecture",value:vue,
     options:[{k:"tableau",l:"📊 Tableau"},{k:"evolution",l:"📈 Évolution"}],
     onpick:function(v){state.statVue=v;render()}})):null;
-  var nomPer=(scope.label==="Tout"?"toutes les rencontres":scope.label)+(stSE?" · « "+stSE.name+" »":"");
+  var nomPer=(scope.label==="Tout"?"toutes les rencontres":scope.label)+(nomSE?" · « "+nomSE+" »":"");
   if(vue==="evolution")return h("div",{className:"st-bloc"},
     h("div",{className:"st-tete"},
       h("div",{className:"section-title"},"Évolution · "+nomPer),
@@ -11397,7 +12256,7 @@ function perimetreEntrainement(sq,scope){
   return !!scope.sessions.length&&scope.sessions.every(function(se){var ev=eventOf(sq,se);return ev&&ev.kind==="training"});
 }
 function sequenceEvolution(sq,scope,pas){
-  var ss=scope.sessions.slice().sort(chronoSe);
+  var ss=scope.lues.slice().sort(chronoSe);
   var evIds={};ss.forEach(function(se){evIds[se.eventId]=1});
   var unSeulEv=Object.keys(evIds).length===1;
   var L=perimetreEntrainement(sq,scope)?"E":"M";
@@ -11446,6 +12305,9 @@ function sequenceEvolution(sq,scope,pas){
     se.sets.forEach(function(b,i){
       if(b.reconciled)return;
       n++;
+      /* Lu par sous-équipe : un set qu'elle n'a pas joué n'est pas une
+         étape de son évolution. Le rang « S2 » reste celui du match. */
+      if(se._proj&&!se._muet&&!(b.entries||[]).length)return;
       var sc=scoreSet(se,i);
       out.push({cle:se.id+"#"+i,court:unMatch?"S"+n:L+(mi+1)+"·S"+n,
         label:(unMatch?"":nomMatch(se)+" · ")+"Set "+n,
@@ -11456,7 +12318,7 @@ function sequenceEvolution(sq,scope,pas){
   return out;
 }
 function nonVentiles(scope){
-  return scope.sessions.filter(function(se){return !sessionIsSplit(se)}).length;
+  return scope.lues.filter(function(se){return !sessionIsSplit(se)}).length;
 }
 /* Les pas possibles sur un périmètre : seulement ceux qui donnent au
    moins deux étapes, et pas deux fois la même suite. */
@@ -11464,14 +12326,14 @@ function pasDispo(sq,scope){
   if(!scope||scope.niveau==="set")return [];
   var out=[];
   if(scope.niveau==="tout"){
-    var evs={};scope.sessions.forEach(function(se){evs[se.eventId]=1});
+    var evs={};scope.lues.forEach(function(se){evs[se.eventId]=1});
     var nEv=Object.keys(evs).length;
-    if(nEv>1&&nEv<scope.sessions.length){
+    if(nEv>1&&nEv<scope.lues.length){
       var tous=Object.keys(evs).every(function(id){var ev=eventById(sq,id);return ev&&kindIsMulti(ev.kind)});
       out.push({k:"rencontre",l:tous?"Par tournoi":"Par rencontre"});
     }
   }
-  if(scope.niveau!=="match"&&scope.sessions.length>1)
+  if(scope.niveau!=="match"&&scope.lues.length>1)
     out.push({k:"match",l:perimetreEntrainement(sq,scope)?"Par séance":"Par match"});
   if(sequenceEvolution(sq,scope,"set").length>1)out.push({k:"set",l:"Par set"});
   return out;
@@ -11484,7 +12346,7 @@ function pasLu(sq,scope){
 /* Une suite de valeurs, pour l'équipe (pids absent), une athlète (un
    identifiant), ou un groupe d'athlètes (un poste). */
 function serieEvolution(sq,etapes,m,qui){
-  var per=perimetreSE(sq);
+  var per=null;
   return etapes.map(function(it){
     var st,jeu,pid=null;
     if(!qui){st=scopeTeamStats(it.scope,per);jeu=jeuDuPerimetre(it.scope,per)}
@@ -11825,7 +12687,7 @@ function ficheEvolution(sq,scope,pid){
   }
   var etapes=sequenceEvolution(sq,scope,p);
   wrap.appendChild(reglagesEvolution(sq,scope));
-  var stSE=sousEquipeActive(sq),nomEq=stSE?stSE.name:"Équipe";
+  var nomEq=nomSelectionSE(sq)||"Équipe";
   var serieEq=serieEvolution(sq,etapes,m,null);
   var serieS=equipe?serieEq:serieEvolution(sq,etapes,m,pid);
   var p0=equipe?null:playerById(pid);
@@ -11869,14 +12731,14 @@ function ficheEvolution(sq,scope,pid){
 function enfantsDuPerimetre(sq,scope){
   if(!scope||scope.niveau==="set")return [];
   if(scope.niveau==="match"){
-    var se=scope.sessions[0];
+    var se=scope.lues[0];
     if(!se||!sessionIsSplit(se))return [];
     return setsOfSession(se).map(function(b){
       return mkScope(b.label+((!b.reconciled&&(b.us||b.them))?" · "+b.us+"–"+b.them:""),[se],se,b.index,"set");
     });
   }
   if(scope.niveau==="rencontre"){
-    var ss=scope.sessions.slice().sort(function(a,b){return String(a.date||"").localeCompare(String(b.date||""))});
+    var ss=scope.lues.slice().sort(function(a,b){return String(a.date||"").localeCompare(String(b.date||""))});
     return ss.map(function(x){
       var ev=eventOf(sq,x),o=issueDe(x),rl=resultatLu(x);
       return mkScope((ev?matchLabel(ev,x):x.name)+(x.opponent?" · "+x.opponent:"")+
@@ -11884,7 +12746,7 @@ function enfantsDuPerimetre(sq,scope){
     });
   }
   var parEv={},ordre=[];
-  scope.sessions.forEach(function(x){
+  scope.lues.forEach(function(x){
     var id=x.eventId||"?";
     if(!parEv[id]){parEv[id]=[];ordre.push(id)}
     parEv[id].push(x);
@@ -11960,11 +12822,11 @@ function renderEvAthleteModal(){
   if(!sq||!pid)return null;
   var equipe=pid==="__equipe",p=equipe?null:playerById(pid);
   if(!equipe&&!p)return null;
-  var per=perimetreSE(sq),stSE=sousEquipeActive(sq);
+  var per=null,nomSE=nomSelectionSE(sq);
   var scope=perimetreFiche(sq),fam=familleLue();
   function statsDe(sc){return equipe?scopeTeamStats(sc,per):scopeStats(sc,pid)}
   var st=statsDe(scope),total=sumStats(st),jeu=jeuDuPerimetre(scope,equipe?per:pid);
-  var titre=equipe?(stSE?"« "+stSE.name+" »":"L'équipe"):fullName(p);
+  var titre=equipe?(nomSE?"« "+nomSE+" »":"L'équipe"):fullName(p);
   var corps=h("div",null);
   /* D'une athlète à la suivante, dans l'ordre du tableau d'où l'on vient. */
   var ordre=(state.ficheOrdre||[]).filter(function(id){return !!playerById(id)});
@@ -12033,12 +12895,18 @@ defModal("evathlete",renderEvAthleteModal,{autofocus:false});
    valait plus celle de leur partie (218–192 contre 185–164, mesuré). */
 function bilanPerimetre(scope){
   var r={win:0,loss:0,draw:0,setsW:0,setsL:0,ptsP:0,ptsC:0,scores:0,enCours:0};
-  scope.sessions.forEach(function(se){
+  scope.lues.forEach(function(se){
     var o=issueDe(se);if(o)r[o]++;
     if(se.live)r.enCours++;
     var ouvert=setOuvert(se);
+    /* Lu par sous-équipe, un match ventilé ne lui compte que les sets
+       où elle a relevé un geste : l'Équipe A au set 1, l'Équipe B au
+       set 2, chacune son set et ses points. Le match, lui, se gagne
+       pour toutes celles qui l'ont joué. */
+    var siens=(se._proj&&!se._muet&&sessionIsSplit(se))?se.sets:null;
     ((se.result&&se.result.sets)||[]).forEach(function(x,i){
       if(!setJoue(x))return;
+      if(siens&&siens[i]&&!siens[i].reconciled&&!(siens[i].entries||[]).length)return;
       r.scores++;
       r.ptsP+=x.us;r.ptsC+=x.them;
       if(i===ouvert)return;
@@ -12054,7 +12922,7 @@ function kpiMini(label,valeur,hint,ton){
     hint?h("div",{className:"k-hint"},hint):null);
 }
 function evKpis(sq,scope,max){
-  var per=perimetreSE(sq),st=scopeTeamStats(scope,per),tuiles=[];
+  var per=null,st=scopeTeamStats(scope,per),tuiles=[];
   var training=scope.sessions.length&&scope.sessions.every(function(se){var ev=eventOf(sq,se);return ev&&ev.kind==="training"});
   function ton(e){return e==null?"":(e>0?"pos":(e<0?"neg":""))}
   if(scope.niveau==="set"&&scope.session){
@@ -12066,7 +12934,21 @@ function evKpis(sq,scope,max){
       ouvert?"":(sc.us>sc.them?"pos":(sc.them>sc.us?"neg":""))));
   } else if(scope.niveau==="match"&&scope.sessions[0]){
     var se=scope.sessions[0],o=resultOutcome(se.result),rl=resultatLu(se);
-    if(!training){
+    /* Lu par sous-équipe, un match ventilé ne lui donne que SES sets :
+       l'Équipe B, qui a joué le set 2, lit 0–1 et 18–25 — pas le 2–1 de
+       l'Équipe A. Le score du match reste en légende. Même règle que le
+       bilan d'une rencontre (bilanPerimetre). */
+    var luM=scope.lues[0];
+    var bM=(luM&&luM._proj)?bilanPerimetre({lues:[luM]})
+      :((scope.filtre&&!luM)?{scores:0,setsW:0,setsL:0,ptsP:0,ptsC:0}:null);
+    var jouesM=((se.result&&se.result.sets)||[]).filter(setJoue).length;
+    if(!training&&bM&&bM.scores<jouesM){
+      tuiles.push(kpiMini("Sets",bM.scores?bM.setsW+"–"+bM.setsL:"—",
+        se.live?"match en cours":(hasResult(rl)?"match "+resultLabel(rl):"gagnés–perdus"),
+        bM.setsW>bM.setsL?"pos":(bM.setsL>bM.setsW?"neg":"")));
+      tuiles.push(kpiMini("Points",bM.scores?bM.ptsP+"–"+bM.ptsC:"—",
+        bM.scores?(bM.ptsP-bM.ptsC>0?"+":"")+(bM.ptsP-bM.ptsC)+" d'écart":"aucun set relevé"));
+    } else if(!training){
       tuiles.push(kpiMini(se.live?"Sets":"Résultat",hasResult(rl)?resultLabel(rl):"—",
         se.live?"en cours":(o?OUTCOMES[o].label:"score non saisi"),se.live?"":(o==="win"?"pos":(o==="loss"?"neg":""))));
       var pp=0,pc=0;((se.result&&se.result.sets)||[]).forEach(function(x){if(setJoue(x)){pp+=x.us;pc+=x.them}});
@@ -12080,7 +12962,7 @@ function evKpis(sq,scope,max){
       b.enCours?plural(b.enCours,"match")+" en cours":"gagnés–perdus"));
     tuiles.push(kpiMini("Points",b.scores?b.ptsP+"–"+b.ptsC:"—",
       b.scores?(b.ptsP-b.ptsC>0?"+":"")+(b.ptsP-b.ptsC)+" d'écart":"non saisis"));
-  } else tuiles.push(kpiMini("Séances",String(scope.sessions.length),"relevées"));
+  } else tuiles.push(kpiMini("Séances",String(scope.lues.length),"relevées"));
   var total=sumStats(st);
   if(tuiles.length<3)tuiles.push(kpiMini("Gestes",String(total),plural(scopePlayers(sq,scope,per).length,"athlète")));
   if(tuiles.length<3)tuiles.push(kpiMini("Pts / fautes",sommeCles(st,PTS_KEYS)+" / "+sommeCles(st,FAUTE_KEYS),"directs"));
@@ -12271,16 +13153,31 @@ function renderVentilation(sq,se){
 /* Ce qui se trouve sous le niveau courant, et ce qu'on y fait : les
    rencontres d'une partie, les matchs d'un tournoi, les sets d'un
    match — chacun avec ses gestes de correction. */
-function rangeeSet(sq,se,b,i){
+/* `autre` : lu par sous-équipe, le set d'une AUTRE — « joué par
+   Équipe A » au lieu d'un « 0 geste » qui laisserait croire à un oubli. */
+function rangeeSet(sq,se,b,i,autre){
   var tot=b.entries.reduce(function(n,x){return n+sumStats(x.stats)},0);
-  return h("button",{className:"navRow",type:"button",
+  return h("button",{className:"navRow"+(autre?" nr-autre":""),type:"button",
     onclick:function(){evGo("set",i)}},
     h("span",{className:"nr-ico","aria-hidden":"true"},b.whole?"📄":(b.reconciled?"🧮":"🎽")),
     h("span",{className:"nr-body"},
       h("span",{className:"nr-ttl"},b.label),
       h("span",{className:"nr-sub"},
-        ((b.whole||b.reconciled||!(b.us||b.them))?"":(b.us+"–"+b.them+" · "))+plural(tot,"geste"))),
+        ((b.whole||b.reconciled||!(b.us||b.them))?"":(b.us+"–"+b.them+" · "))+(autre?"joué par "+autre:plural(tot,"geste")))),
     h("span",{className:"nr-arw","aria-hidden":"true"},"›"));
+}
+/* Les sous-équipes qui ont relevé un set qu'on ne lit pas : ses lignes
+   d'origine, chacune à sa sous-équipe (inscrite, ou la principale). */
+function autresDuSet(sq,se,b,princ){
+  if(!b||b.whole||b.reconciled||b.index==null||(b.entries||[]).length)return "";
+  var ob=(se.sets||[])[b.index];
+  if(!ob||!(ob.entries||[]).length)return "";
+  var noms=[];
+  ob.entries.forEach(function(x){
+    var st=subteamById(sq,seDeLigne(sq,x,princ));
+    if(st&&noms.indexOf(st.name)===-1)noms.push(st.name);
+  });
+  return noms.join(" + ");
 }
 function rangeeMatch(sq,ev,se){
   var o=issueDe(se);
@@ -12317,11 +13214,17 @@ function evChildren(sq,k){
     return wrap;
   }
 
-  /* Niveau 2 — un match : ses sets, ses gestes, sa ventilation. */
+  /* Niveau 2 — un match : ses sets, ses gestes, sa ventilation. Les
+     gestes se COMPTENT sur ce qu'on lit (la sous-équipe choisie) ; les
+     actes visent le match lui-même. */
   if(p.sessionId){
     var se=scope.sessions[0];
     if(!se)return null;
-    var blocs=setsOfSession(se);
+    var luS=scope.lues[0],blocs=setsOfSession(luS||se);
+    /* Lue par une sous-équipe qui n'a rien relevé ici, chaque set est à
+       une autre : on les nomme, sans leurs gestes. */
+    if(!luS&&scope.filtre)blocs=blocs.map(function(b){return Object.assign({},b,{entries:[]})});
+    var princS=((luS&&luS._proj)||(!luS&&scope.filtre))?cartePrincipales(sq):null;
     /* Une séance se dit séance : ni « match » ni « scores ». */
     var entrM=(eventOf(sq,se)||{}).kind==="training";
     wrap.appendChild(h("div",{className:"btn-row ev-actions"},
@@ -12332,7 +13235,7 @@ function evChildren(sq,k){
         entrM?(se.live?"🗑️ Annuler la séance":"🗑️ Supprimer la séance"):(se.live?"🗑️ Annuler ce match":"🗑️ Supprimer ce match"))));
     if(sessionIsSplit(se)){
       wrap.appendChild(h("div",{className:"section-title"},plural(nbSetsReels(se),"set")));
-      blocs.forEach(function(b,i){wrap.appendChild(rangeeSet(sq,se,b,i))});
+      blocs.forEach(function(b,i){wrap.appendChild(rangeeSet(sq,se,b,i,princS?autresDuSet(sq,se,b,princS):""))});
     }
     /* La ventilation après coup reste pour les matchs d'avant la
        feuille, et pour déplacer un geste d'un set à l'autre sans
@@ -12348,7 +13251,7 @@ function evChildren(sq,k){
   if(p.eventId){
     var ev=eventById(sq,p.eventId);
     if(!ev)return null;
-    var ss=scope.sessions.slice().sort(function(a,b){return String(a.date||"").localeCompare(String(b.date||""))});
+    var ss=scope.lues.slice().sort(function(a,b){return String(a.date||"").localeCompare(String(b.date||""))});
     wrap.appendChild(h("div",{className:"btn-row ev-actions"},
       h("button",{className:"btn btn-ghost sm",type:"button",
         onclick:function(){state.modalDraft=null;openModal("editevent",ev.id)}},
@@ -12363,13 +13266,13 @@ function evChildren(sq,k){
   }
 
   /* Niveau 0 — toutes les rencontres de la partie. */
-  var enCours=scope.sessions.filter(function(se){return se.live});
+  var enCours=scope.lues.filter(function(se){return se.live});
   if(enCours.length){
     wrap.appendChild(h("div",{className:"section-title"},plural(enCours.length,"match")+" en cours"));
-    enCours.forEach(function(se){wrap.appendChild(rangeeMatchEnCours(sq,se))});
+    enCours.forEach(function(se){wrap.appendChild(rangeeMatchEnCours(sq,se._src||se))});
   }
   var evs={};
-  scope.sessions.forEach(function(se){
+  scope.lues.forEach(function(se){
     var ev=eventOf(sq,se);
     if(!ev)return;
     if(!evs[ev.id])evs[ev.id]={event:ev,sessions:[]};
@@ -12474,9 +13377,10 @@ function ouvrirSaisie(sq,k){
   if(k==="matches"&&sq&&state.cumulKind&&ks.indexOf(state.cumulKind)!==-1&&
      kindsPresent(sq).indexOf("league")!==-1)state.inputKind=state.cumulKind;
   state.inputFrom=SECTION_BY_KEY[k]?k:null;
-  var st=sq?sousEquipeActive(sq):null;
-  if(st){
-    var membres=idsDispoSaisie(sq,subteamMembers(sq,st));
+  var choisies=sq?sousEquipesActives(sq):[];
+  if(choisies.length){
+    var p0=perimetreSE(sq);
+    var membres=idsDispoSaisie(sq,sq.playerIds.filter(function(pid){return p0[pid]}));
     if(membres.length){sq.lineup=membres.slice();state.quickPlayer=null}
   }
   var p=evPath(),ev=p.eventId?eventById(sq,p.eventId):null;
@@ -12522,8 +13426,8 @@ function renderEventPart(sq,k){
   /* Le fil : d'où vient ce qu'on lit. Un « Set 1 » seul ne disait ni
      quel match ni quel tournoi. */
   var filTxt;
-  if(!profond)filTxt=plural(scope.sessions.length,k==="training"?"séance":"match")+
-    (k==="training"?" relevée":" relevé")+(scope.sessions.length>1?"s":"");
+  if(!profond)filTxt=plural(scope.lues.length,k==="training"?"séance":"match")+
+    (k==="training"?" relevée":" relevé")+(scope.lues.length>1?"s":"");
   else {
     var evF=p.eventId?eventById(sq,p.eventId):null,seF=p.sessionId?sessionById(sq,p.sessionId):null;
     var multiF=!!evF&&kindIsMulti(evF.kind);
@@ -12532,7 +13436,7 @@ function renderEventPart(sq,k){
     else if(seF)filTxt=[multiF?evF.name:(s.label||null),seF.opponent?"contre "+seF.opponent:null,
       fmtShortDay(seF.day||dayOf(seF.date))].filter(Boolean).join(" · ");
     else filTxt=[evF?fmtShortDay(evF.date):null,evF&&evF.location?evF.location:null,
-      plural(scope.sessions.length,k==="training"?"séance":"match")].filter(Boolean).join(" · ");
+      plural(scope.lues.length,k==="training"?"séance":"match")].filter(Boolean).join(" · ");
   }
   var tete=h("div",{className:"partHead"},
     h("button",{className:"ph-back",type:"button",
@@ -12558,12 +13462,20 @@ function renderEventPart(sq,k){
   barres.push(barreSousEquipe(sq));
 
   var corps=h("div",null);
+  var nomSE=nomSelectionSE(sq);
   if(!scope.sessions.length){
     corps.appendChild(emptyState({icon:s.icon||"🏐",
       title:"Aucun relevé",
       sub:"Rien n'a encore été relevé pour cette partie. "+
           "« ✏️ Relever » ouvre la feuille d'un nouveau match : la rencontre naît avec lui.",
       action:relever("")}));
+  } else if(!scope.lues.length&&nomSE&&!profond){
+    /* Des relevés, mais aucun geste des sous-équipes choisies. */
+    corps.appendChild(emptyState({icon:"🧩",
+      title:"Rien pour « "+nomSE+" »",
+      sub:"Aucun geste n'a été relevé pour "+(sousEquipesActives(sq).length>1?"ces sous-équipes":"cette sous-équipe")+
+          " dans cette partie. Choisissez-en une autre, ou toute l'équipe.",
+      action:h("button",{className:"btn btn-ghost",type:"button",onclick:function(){choisirSousEquipe(sq,null)}},"Toute l'équipe")}));
   } else {
     /* Chaque niveau se lit pareil : ses chiffres-clés, ce qu'il
        contient (et les gestes pour le corriger), puis le tableau des
@@ -13947,14 +14859,10 @@ defModal("goalsathlete",renderGoalsAthleteModal,{autofocus:false});
    confondues. Passe par le même périmètre que la partie, pour que les
    deux écrans ne puissent pas dire deux chiffres différents. */
 function recapSectionStats(sq,k,pid,per){
-  var ses=sessionsOfSection(sq,k);
-  var out=emptyS();
-  ses.forEach(function(se){
-    (se.entries||[]).forEach(function(en){
-      if(pid!=null?en.playerId===pid:(!per||per[en.playerId]))addStats(out,en.stats);
-    });
-  });
-  return out;
+  /* Par le périmètre, comme chaque partie : les sous-équipes choisies
+     y bornent déjà ce qu'on lit. */
+  var sc=mkScope("",sessionsOfSection(sq,k),null,null,"tout");
+  return pid!=null?scopeStats(sc,pid):scopeTeamStats(sc,per);
 }
 /* Ce que chaque partie a à dire d'une athlète — ou de l'équipe quand
    pid est nul. Un tableau de lignes prêtes à afficher. */
@@ -13965,6 +14873,8 @@ function recapLignes(sq,pid,per){
     if(!ses.length)return;
     var st=recapSectionStats(sq,k,pid,per),total=sumStats(st);
     var rec={win:0,loss:0,draw:0};
+    /* Ce que les sous-équipes choisies ont joué, comme chaque partie. */
+    ses=mkScope("",ses,null,null,"tout").lues;
     /* Le bilan des matchs TERMINÉS, comme dans chaque partie : un set à
        12–10 n'est pas une victoire. */
     ses.forEach(function(se){
@@ -14051,7 +14961,7 @@ function tableauBilanParties(sq){
     lignes.push({lbl:"🎪 Tournois",ses:sessionsOfSection(sq,"tournaments"),aller:function(){navToSection("tournaments")}});
   if(sessionsOfSection(sq,"training").length)
     lignes.push({lbl:"🎽 Entraînements",ses:sessionsOfSection(sq,"training"),entr:true,aller:function(){navToSection("training")}});
-  var per=perimetreSE(sq);
+  var per=null;
   return h("table",{className:"rc-tab rc-bilan"},
     h("thead",null,h("tr",null,h("th",{scope:"col"},"Partie"),h("th",{scope:"col"},"Bilan"),
       h("th",{scope:"col"},"Sets"),h("th",{scope:"col"},"Points"))),
@@ -14120,7 +15030,7 @@ function renderPartRecap(sq){
       options:[{k:"team",l:"📊 L'équipe"},{k:"players",l:"👥 Les athlètes"}],
       onpick:function(v){state.recapSujet=v;saveUI();render()}})),
     barreSousEquipe(sq));
-  var perR=perimetreSE(sq),stR=sousEquipeActive(sq);
+  var perR=perimetreSE(sq),nomR=nomSelectionSE(sq),plusieursR=sousEquipesActives(sq).length>1;
   var natures=naturesRecap(sq);
 
   var corps=h("div",null);
@@ -14137,9 +15047,10 @@ function renderPartRecap(sq){
       var compSes=sessionsCompetition(sq);
       var nomBilan=compSes.length?(natures[0].k==="competition"?"Compétition":natures[0].label):"Entraînements";
       gauche.appendChild(h("div",{className:"section-title"},"🏐 Bilan · "+nomBilan));
-      if(stR)gauche.appendChild(h("div",{className:"hint"},
-        "Sous-équipe « "+stR.name+" » : les gestes et les efficacités sont ceux de ses "+
-        plural(subteamMembers(sq,stR).length,"athlète")+". Le bilan, la sélection et les objectifs restent ceux de l'équipe."));
+      if(nomR)gauche.appendChild(h("div",{className:"hint"},
+        "« "+nomR+" » : les gestes, les efficacités et le bilan sont ceux des rencontres qu"+
+        (plusieursR?"'elles ont":"'elle a")+" jouées — une remplaçante ou un soutien n'y compte que ses gestes "+
+        (plusieursR?"de ces sous-équipes":"de cette sous-équipe")+". La sélection et les objectifs restent ceux de l'équipe."));
       gauche.appendChild(evKpis(sq,mkScope(nomBilan,compSes.length?compSes:sessionsOfSection(sq,"training"),null,null,"tout")));
       gauche.appendChild(h("div",{className:"section-title"},"Par partie"));
       gauche.appendChild(tableauBilanParties(sq));
@@ -14648,9 +15559,9 @@ function renderPartPhysique(sq){
       tete,barres,h("div",{className:"content pad","data-scroll-key":"part-physique-seances"},corps));
   }
 
-  var equipe=physEffectif(sq,null).filter(function(pid){return dansPerimetreSE(sq,pid)});
+  var equipe=physEffectif(sq,null).filter(function(pid){return dansPerimetrePrincipalSE(sq,pid)});
   if(!equipe.length){
-    corps.appendChild(emptyState({icon:"📏",title:sousEquipeActive(sq)?"Sous-équipe vide":"Aucune athlète dans l'équipe",
+    corps.appendChild(emptyState({icon:"📏",title:sousEquipesActives(sq).length?"Sous-équipe vide":"Aucune athlète dans l'équipe",
       sub:"Les mesures se prennent sur l'équipe constituée. Confirmez les offres dans la partie Sélection."}));
   } else {
     var colonnes=tests.concat(calc);
@@ -14743,7 +15654,7 @@ function renderPhysSessionModal(){
   });
   /* La sous-équipe choisie dans la saison borne la file : on mesure
      l'équipe A, puis l'équipe B. */
-  var equipe=physEffectif(sq,se).filter(function(pid){return dansPerimetreSE(sq,pid)});
+  var equipe=physEffectif(sq,se).filter(function(pid){return dansPerimetrePrincipalSE(sq,pid)});
   var cur=null;
   tests.forEach(function(t){if(t.key===state.physTest)cur=t});
   if(!cur)cur=tests[0]||null;
@@ -14841,8 +15752,8 @@ function renderPhysSessionModal(){
       action:h("button",{className:"btn btn-ghost sm",type:"button",
         onclick:function(){closeModal();allerReglages("physique")}},"Choisir les tests")}));
   } else if(!equipe.length){
-    corps.appendChild(emptyState({icon:"👥",title:sousEquipeActive(sq)?"Sous-équipe vide":"Aucune athlète dans l'équipe",small:true,
-      sub:sousEquipeActive(sq)?"Choisissez une autre sous-équipe, ou toute l'équipe."
+    corps.appendChild(emptyState({icon:"👥",title:sousEquipesActives(sq).length?"Sous-équipe vide":"Aucune athlète dans l'équipe",small:true,
+      sub:sousEquipesActives(sq).length?"Choisissez une autre sous-équipe, ou toute l'équipe."
         :"Les mesures se prennent sur l'équipe constituée."}));
   } else {
     var champs=[];
@@ -15239,7 +16150,7 @@ function maillotsProposes(sq,pid,prets){
    et la fermeture de saison. Bornée à la sous-équipe choisie. */
 function situationMaillots(sq){
   var team=equipeDe(sq),js=jerseysOf(team),prets=pretsOuverts(sq.teamId);
-  var equipe=equipeActive(sq).filter(function(pid){return dansPerimetreSE(sq,pid)});
+  var equipe=equipeActive(sq).filter(function(pid){return dansPerimetrePrincipalSE(sq,pid)});
   var par={taille:0,numero:0,produire:0,remettre:0,ailleurs:0,remis:0};
   var etats=equipe.map(function(pid){var e=etatMaillot(sq,pid,prets);par[e.etape]++;return e});
   var dehorsSaison=(sq.jerseyLoans||[]).filter(function(l){return !l.returnedAt}).length;
@@ -15249,7 +16160,7 @@ function situationMaillots(sq){
   var fin=finDeSaison(sq),aRecup=0,tous=equipeActive(sq);
   Object.keys(prets).forEach(function(jid){
     var x=prets[jid];
-    if(!dansPerimetreSE(sq,x.loan.playerId)&&tous.indexOf(x.loan.playerId)!==-1)return;
+    if(!dansPerimetrePrincipalSE(sq,x.loan.playerId)&&tous.indexOf(x.loan.playerId)!==-1)return;
     if(x.sq===sq){if(fin||tous.indexOf(x.loan.playerId)===-1)aRecup++;return}
     if(saisonAnterieure(x.sq,sq))aRecup++;
   });
@@ -15259,13 +16170,13 @@ function situationMaillots(sq){
 }
 /* Les remises du jour : chaque athlète sans maillot reçoit le sien. */
 function remisesPrevues(sq,prets){
-  return equipeActive(sq).filter(function(pid){return dansPerimetreSE(sq,pid)}).map(function(pid){
+  return equipeActive(sq).filter(function(pid){return dansPerimetrePrincipalSE(sq,pid)}).map(function(pid){
     return etatMaillot(sq,pid,prets);
   }).filter(function(e){return e.etape==="remettre"}).map(function(e){return {pid:e.pid,jersey:e.bon}});
 }
 /* Ce qu'il faut produire, et ce qui se reprend du stock. */
 function aProduire(sq,prets){
-  return equipeActive(sq).filter(function(pid){return dansPerimetreSE(sq,pid)}).map(function(pid){
+  return equipeActive(sq).filter(function(pid){return dansPerimetrePrincipalSE(sq,pid)}).map(function(pid){
     return etatMaillot(sq,pid,prets);
   }).filter(function(e){return e.etape==="produire"});
 }
@@ -15277,8 +16188,8 @@ function compteParTaille(liste){
    taille, puis une ligne par athlète — numéro, nom, taille. */
 function texteCommande(sq){
   var liste=aProduire(sq).filter(function(e){return !e.reprise});
-  var st=sousEquipeActive(sq),saison=seasonById(sq.seasonId);
-  var lignes=["Commande de maillots — "+sq.name+(st?" · "+st.name:"")+(saison?" · "+saison.name:"")];
+  var nomSE=nomSelectionSE(sq),saison=seasonById(sq.seasonId);
+  var lignes=["Commande de maillots — "+sq.name+(nomSE?" · "+nomSE:"")+(saison?" · "+saison.name:"")];
   if(!liste.length){lignes.push("Rien à commander.");return lignes.join("\n")}
   lignes.push(compteParTaille(liste).map(function(x){return x.taille+" × "+x.n}).join(" · ")+
     " ("+plural(liste.length,"maillot")+")");
@@ -15380,7 +16291,7 @@ function renderPartMaillots(sq){
       tete,barres,h("div",{className:"content pad","data-scroll-key":"part-maillots-"+volet},corps));
   };
   if(!sit.equipe){
-    corps.appendChild(emptyState({icon:"👕",title:sousEquipeActive(sq)?"Sous-équipe vide":"Aucune athlète dans l'équipe",
+    corps.appendChild(emptyState({icon:"👕",title:sousEquipesActives(sq).length?"Sous-équipe vide":"Aucune athlète dans l'équipe",
       sub:"Les maillots se font pour les athlètes de l'équipe : confirmez les offres dans la partie Sélection."}));
     return envelopper();
   }
@@ -15519,7 +16430,7 @@ function renderPartMaillots(sq){
      cette saison — une athlète partie en janvier doit le rendre. */
   var idsR=ids.slice();
   (sq.jerseyLoans||[]).forEach(function(l){
-    if(!l.returnedAt&&idsR.indexOf(l.playerId)===-1&&playerById(l.playerId)&&dansPerimetreSE(sq,l.playerId))idsR.push(l.playerId);
+    if(!l.returnedAt&&idsR.indexOf(l.playerId)===-1&&playerById(l.playerId)&&dansPerimetrePrincipalSE(sq,l.playerId))idsR.push(l.playerId);
   });
   var items=idsR.map(function(pid){
     var x=ligneBase(pid);
@@ -16018,6 +16929,9 @@ function renderSettingsTab(){
   else if(state.setPane==="data"){
     var octets=taillePertinente();
     body=h("div",null,
+      h("div",{className:"section-title"},"Sauvegarde automatique"),
+      renderSrvPanel(),
+      h("div",{className:"section-title"},"Sauvegarde sur fichier"),
       h("div",{className:"hint"},
         "Une sauvegarde exportée est un fichier que vous gardez. Elle ne part "+
         "sur aucun serveur, et ne contient aucun jeton d'accès."),
@@ -17356,6 +18270,12 @@ function renderAdminPlayers(){
   return h("div",{className:"content pad","data-scroll-key":"adm-players"},renderDbPane(curSquad()));
 }
 
+/* Les fenêtres de la sauvegarde sur le serveur (§ SAUVEGARDE SUR VOTRE
+   SERVEUR) s'inscrivent ici : le registre des modales n'existe qu'à partir
+   des composants partagés. */
+defModal("srvconfig",renderSrvConfigModal,{autofocus:false});
+defModal("srvversions",renderSrvVersionsModal,{autofocus:false});
+
 /* Carte « Sauvegarde GitHub » — le coffre distant de l'entraîneur. */
 function renderGithubPanel(){
   var box=h("div",{className:"card tight",style:{marginBottom:"12px"}});
@@ -17589,6 +18509,7 @@ function renderSuperKey(){
 
 function renderAdminSync(){
   var wrap=h("div",null);
+  wrap.appendChild(renderSrvPanel());
   wrap.appendChild(renderGithubPanel());
   wrap.appendChild(renderSyncPanel(curSquad()));
   wrap.appendChild(h("div",{className:"hint"},
@@ -17669,124 +18590,343 @@ function renderPlayersTab(){
 
 /* ══ SOUS-ÉQUIPES ET LINE-UPS ══════════════════════════════════
    Une SOUS-ÉQUIPE partage l'équipe : « Équipe A », « Équipe B ». Une
-   athlète n'appartient qu'à UNE sous-équipe, et seules les athlètes de
-   l'équipe (offre confirmée, `playerIds`) peuvent en faire partie. Elle
-   se crée vide, puis se remplit au fil des jours.
+   athlète peut faire partie de PLUSIEURS sous-équipes, mais n'en a
+   qu'UNE principale : dans les autres, elle est REMPLAÇANTE ou SOUTIEN.
+   Seules les athlètes de l'équipe (offre confirmée, `playerIds`)
+   peuvent en faire partie. Une sous-équipe se crée vide, puis se
+   remplit au fil des jours.
+
+   Ce que porte une sous-équipe :
+     playerIds  toutes ses athlètes, quel que soit leur rôle ;
+     roles      {pid: "remplacante" | "soutien"} — une athlète qui n'a
+                pas de rôle ici y est PRINCIPALE ;
+     maillots   {pid: "14"} — le numéro de maillot d'une remplaçante ou
+                d'un soutien DANS cette sous-équipe. Le numéro qu'elle
+                porte dans sa sous-équipe principale reste
+                `roster[].jerseyNumber` : c'est lui que lisent la fiche,
+                la production des maillots et leur remise.
+   Un numéro de maillot appartient donc à un couple athlète × sous-équipe,
+   et n'est unique que dans sa sous-équipe.
 
    Un LINE-UP est un alignement À L'INTÉRIEUR d'une sous-équipe : « 6 de
    départ », « Rotation passeuse 2 ». Une sous-équipe en porte autant
    qu'on veut, et une athlète peut figurer dans plusieurs line-ups — mais
-   seulement ceux de sa sous-équipe.
+   seulement ceux d'une sous-équipe dont elle fait partie.
 
    normSubteams est le seul gardien de ces règles : la normalisation au
    chargement et chaque sortie d'équipe (offre archivée, retrait,
-   détachement) passent par lui. Une base d'avant, où une athlète pouvait
-   être dans deux sous-équipes, garde la première. */
+   détachement) passent par lui. Une athlète qui figure dans une
+   sous-équipe en a exactement UNE principale : la première où elle n'a
+   pas de rôle, sinon la première tout court. Une base d'avant la v7.27,
+   où une athlète figurait deux fois sans rôle, devient remplaçante dans
+   la seconde au lieu d'en disparaître. */
+/* `choix` : le libellé d'un bouton de choix. Une césure discrète (U+00AD)
+   laisse « Remplaçante » passer sur deux lignes dans un tiers de 320 px,
+   au lieu de finir en « Remplaça… ». */
+var ROLES_SE={
+  principale:{key:"principale",label:"Principale",court:"Princ.",choix:"Principale"},
+  remplacante:{key:"remplacante",label:"Remplaçante",court:"Rempl.",choix:"Rempla­çante"},
+  soutien:{key:"soutien",label:"Soutien",court:"Soutien",choix:"Soutien"}};
 function normSubteams(sq){
   if(!sq)return;
   /* En place : un écran, une modale ou un geste d'annulation peuvent
      tenir une sous-équipe par référence ; la remplacer par une copie
      leur ferait modifier un objet qui n'est plus dans la saison. */
-  var pris={};
+  var principale={},equipe={};
+  (sq.playerIds||[]).forEach(function(pid){equipe[pid]=1});
   sq.subteams=(sq.subteams||[]).filter(function(st){return st&&typeof st==="object"});
   sq.subteams.forEach(function(st){
     if(!st.id)st.id=uid();
     if(!st.name)st.name="Sous-équipe";
-    var ids=[];
+    var roles=(st.roles&&typeof st.roles==="object")?st.roles:{};
+    var maillots=(st.maillots&&typeof st.maillots==="object")?st.maillots:{};
+    var ids=[],vus={},r2={},m2={};
     (st.playerIds||[]).forEach(function(pid){
-      if(pris[pid]||(sq.playerIds||[]).indexOf(pid)===-1)return;
-      pris[pid]=1;ids.push(pid);
+      if(vus[pid]||!equipe[pid])return;
+      vus[pid]=1;ids.push(pid);
+      var r=roles[pid];
+      if(r!=="remplacante"&&r!=="soutien")r=null;
+      /* Principale une seule fois : la seconde sous-équipe « principale »
+         d'une base bricolée la garde en remplaçante. */
+      if(!r){if(principale[pid])r="remplacante";else principale[pid]=st}
+      if(r){r2[pid]=r;var n=cleanNum(maillots[pid]);if(n)m2[pid]=n}
     });
-    st.playerIds=ids;
+    st.playerIds=ids;st.roles=r2;st.maillots=m2;
+  });
+  /* Remplaçante ou soutien partout, principale nulle part : sa première
+     sous-équipe le devient. Le numéro qu'elle y portait devient le sien
+     s'il lui en manque un. */
+  sq.subteams.forEach(function(st){
+    st.playerIds.forEach(function(pid){
+      if(principale[pid])return;
+      principale[pid]=st;
+      var n=st.maillots[pid];
+      delete st.roles[pid];delete st.maillots[pid];
+      var e=rosterEntry(sq,pid);
+      if(e&&n&&!e.jerseyNumber)e.jerseyNumber=n;
+    });
+  });
+  sq.subteams.forEach(function(st){
     st.lineups=(st.lineups||[]).filter(function(l){return l&&typeof l==="object"});
     st.lineups.forEach(function(l){
       if(!l.id)l.id=uid();
       if(!l.name)l.name="Line-up";
       var vus={};
       l.playerIds=(l.playerIds||[]).filter(function(pid){
-        if(vus[pid]||ids.indexOf(pid)===-1)return false;vus[pid]=1;return true;});
+        if(vus[pid]||st.playerIds.indexOf(pid)===-1)return false;vus[pid]=1;return true;});
     });
   });
 }
 function subteamById(sq,id){
   var r=null;(sq&&sq.subteams||[]).forEach(function(st){if(st.id===id)r=st});return r;
 }
+/* La sous-équipe PRINCIPALE d'une athlète, ou null. C'est elle qui dit
+   « sa » sous-équipe partout où il n'en faut qu'une : le maillot
+   produit, la séance de tests, la lecture d'un geste relevé sans
+   sous-équipe. */
 function subteamOf(sq,pid){
-  var r=null;(sq&&sq.subteams||[]).forEach(function(st){if(st.playerIds.indexOf(pid)!==-1)r=st});return r;
+  var r=null;(sq&&sq.subteams||[]).forEach(function(st){
+    if(!r&&st.playerIds.indexOf(pid)!==-1&&!(st.roles&&st.roles[pid]))r=st});
+  return r;
+}
+/* Toutes les sous-équipes d'une athlète, la principale en tête. */
+function sousEquipesDe(sq,pid){
+  var p=subteamOf(sq,pid),out=p?[p]:[];
+  (sq&&sq.subteams||[]).forEach(function(st){if(st!==p&&st.playerIds.indexOf(pid)!==-1)out.push(st)});
+  return out;
+}
+/* Son rôle dans une sous-équipe : "principale", "remplacante", "soutien",
+   ou "" si elle n'en fait pas partie. */
+function roleDans(st,pid){
+  if(!st||(st.playerIds||[]).indexOf(pid)===-1)return "";
+  var r=st.roles&&st.roles[pid];
+  return (r==="remplacante"||r==="soutien")?r:"principale";
 }
 function subteamMembers(sq,st){
   return (st.playerIds||[]).filter(function(pid){return sq.playerIds.indexOf(pid)!==-1&&playerById(pid)});
+}
+/* Celles dont c'est la sous-équipe principale. */
+function membresPrincipaux(sq,st){
+  return subteamMembers(sq,st).filter(function(pid){return roleDans(st,pid)==="principale"});
 }
 
 /* ── Le périmètre de sous-équipe ────────────────────────────────
    Saisir et lire PAR SOUS-ÉQUIPE, partout dans la saison : rencontres,
    objectifs, récap, physique, maillots — et la saisie, où la sous-équipe
-   met ses athlètes sur le terrain. Un seul choix, retenu par équipe-saison
-   (state.sousEquipe[sq.id]) : choisi une fois, il suit d'un écran à
-   l'autre, et la barre qui le porte dit toujours ce qu'on regarde.
+   met ses athlètes sur le terrain. Le choix est retenu par équipe-saison
+   (state.sousEquipe[sq.id], une LISTE d'identifiants) : choisi une fois,
+   il suit d'un écran à l'autre, et la barre qui le porte dit toujours ce
+   qu'on regarde. On en lit une, plusieurs, ou toute l'équipe.
 
-   L'équipe reste la somme de ses athlètes : une sous-équipe se lit donc
-   comme l'équipe, restreinte à ses membres. Le bilan V–D d'un match, lui,
-   reste celui du match — il n'appartient à personne en particulier. */
-function sousEquipeActive(sq){
-  if(!sq||!sq.subteams||!sq.subteams.length)return null;
-  var id=(state.sousEquipe||{})[sq.id],st=null;
-  sq.subteams.forEach(function(x){if(x.id===id)st=x});
-  return st;
+   Les STATISTIQUES d'une sous-équipe sont les gestes relevés pour elle,
+   et seulement ceux-là (voir « À quelle sous-équipe appartient un
+   geste ») : une remplaçante y compte les matchs qu'elle y a joués, pas
+   ceux de sa sous-équipe principale. Les LISTES (objectifs, récap)
+   portent toutes ses athlètes, quel que soit leur rôle ; un maillot et
+   une séance de tests ne se rattachent qu'à la sous-équipe principale. */
+/* Les sous-équipes choisies, dans l'ordre de l'équipe. Un choix d'avant
+   la v7.27 était un identifiant seul : il vaut une liste d'un élément. */
+function sousEquipesActives(sq){
+  if(!sq||!sq.subteams||!sq.subteams.length)return [];
+  var v=(state.sousEquipe||{})[sq.id];
+  var ids=Array.isArray(v)?v:(v?[v]:[]);
+  return sq.subteams.filter(function(st){return ids.indexOf(st.id)!==-1});
 }
-/* null : toute l'équipe ; sinon l'ensemble des athlètes retenues. */
+/* LA sous-équipe choisie quand il n'y en a qu'une, sinon null. */
+function sousEquipeActive(sq){
+  var l=sousEquipesActives(sq);return l.length===1?l[0]:null;
+}
+/* Ce qu'on lit, dit en clair : « Équipe A », « Équipe A + Équipe B »,
+   ou null pour toute l'équipe. */
+function nomSelectionSE(sq){
+  var l=sousEquipesActives(sq);
+  return l.length?l.map(function(st){return st.name}).join(" + "):null;
+}
+/* null : toute l'équipe ; sinon les athlètes des sous-équipes choisies,
+   tous rôles confondus. */
 function perimetreSE(sq){
-  var st=sousEquipeActive(sq);
-  if(!st)return null;
-  var o={};subteamMembers(sq,st).forEach(function(pid){o[pid]=true});
+  var l=sousEquipesActives(sq);
+  if(!l.length)return null;
+  var o={};
+  l.forEach(function(st){subteamMembers(sq,st).forEach(function(pid){o[pid]=true})});
   return o;
 }
 function dansPerimetreSE(sq,pid){
   var p=perimetreSE(sq);return !p||!!p[pid];
 }
+/* Les seules principales : un maillot produit, une séance de tests ne
+   se comptent qu'une fois, dans la sous-équipe principale. */
+function perimetrePrincipalSE(sq){
+  var l=sousEquipesActives(sq);
+  if(!l.length)return null;
+  var o={};
+  l.forEach(function(st){membresPrincipaux(sq,st).forEach(function(pid){o[pid]=true})});
+  return o;
+}
+function dansPerimetrePrincipalSE(sq,pid){
+  var p=perimetrePrincipalSE(sq);return !p||!!p[pid];
+}
+/* Choisir UNE sous-équipe (ou aucune : toute l'équipe). C'est le geste
+   de la saisie, qui met ses athlètes sur le terrain. */
 function choisirSousEquipe(sq,id){
   if(!state.sousEquipe)state.sousEquipe={};
-  if(id)state.sousEquipe[sq.id]=id;else delete state.sousEquipe[sq.id];
+  if(id)state.sousEquipe[sq.id]=[id];else delete state.sousEquipe[sq.id];
+  saveUI();render();
+}
+/* Ajouter ou retirer une sous-équipe du choix : c'est le geste de la
+   barre de lecture une fois « Combiner » touché. */
+function basculerSousEquipe(sq,id){
+  var ids=sousEquipesActives(sq).map(function(st){return st.id});
+  var i=ids.indexOf(id);
+  if(i===-1)ids.push(id);else ids.splice(i,1);
+  if(!state.sousEquipe)state.sousEquipe={};
+  if(ids.length)state.sousEquipe[sq.id]=ids;else delete state.sousEquipe[sq.id];
   saveUI();render();
 }
 /* La barre de choix. Rien quand l'équipe n'a pas de sous-équipe : on ne
-   montre pas un choix qui n'en est pas un. */
+   montre pas un choix qui n'en est pas un.
+
+   Un toucher choisit UNE sous-équipe — le cas de tous les jours, d'un
+   seul geste. « ＋ Combiner » ouvre le choix multiple : chaque toucher
+   ajoute ou retire alors une sous-équipe, et l'on lit leurs gestes
+   ensemble. « Toute l'équipe » vide le choix et referme la combinaison. */
 function barreSousEquipe(sq,opts){
   if(!sq||!sq.subteams||!sq.subteams.length)return null;
   opts=opts||{};
-  var st=sousEquipeActive(sq);
+  var choisies=sousEquipesActives(sq);
+  var combiner=!!state.seCombiner||choisies.length>1;
   var equipe=(sq.playerIds||[]).filter(function(pid){return playerById(pid)}).length;
-  return h("div",{className:"pill-row tight se-row"+(opts.inline?" inline":""),role:"group","aria-label":"Sous-équipe"},
+  return h("div",{className:"pill-row tight se-row"+(opts.inline?" inline":""),role:"group",
+      "aria-label":"Sous-équipes lues"},
     h("span",{className:"se-lbl","aria-hidden":"true"},"🧩"),
-    chip({label:"Toute l'équipe ("+equipe+")",on:!st,onclick:function(){choisirSousEquipe(sq,null)}}),
+    chip({label:"Toute l'équipe ("+equipe+")",on:!choisies.length,onclick:function(){
+      state.seCombiner=false;choisirSousEquipe(sq,null)}}),
     sq.subteams.map(function(x){
-      return chip({label:x.name+" ("+subteamMembers(sq,x).length+")",on:st===x,
-        onclick:function(){choisirSousEquipe(sq,x.id)}});
-    }));
+      var on=choisies.indexOf(x)!==-1,n=subteamMembers(sq,x).length;
+      return chip({label:x.name+" ("+n+")",on:on,
+        ariaLabel:x.name+" ("+n+")"+(combiner?(on?" — la retirer de la lecture":" — l'ajouter à la lecture"):""),
+        onclick:function(){if(combiner)basculerSousEquipe(sq,x.id);else choisirSousEquipe(sq,x.id)}});
+    }),
+    sq.subteams.length>1?h("button",{type:"button",className:"chip se-combiner"+(combiner?" on":""),
+      "aria-pressed":combiner?"true":"false",
+      "aria-label":combiner?"Combiner : touchez les sous-équipes à lire ensemble — toucher ici n'en garde qu'une"
+                           :"Combiner plusieurs sous-équipes",
+      onclick:function(){
+        if(combiner){
+          state.seCombiner=false;
+          if(choisies.length>1){choisirSousEquipe(sq,choisies[0].id);return}
+        } else state.seCombiner=true;
+        render();
+      }},combiner?"✓ Combiner":"＋ Combiner"):null);
 }
-/* Ajouter à une sous-équipe RETIRE de l'autre, et de ses line-ups :
-   c'est ce qui rend l'appartenance exclusive, quel que soit l'écran. */
-function ajouterASousEquipe(sq,st,pids){
-  var n=0,doublons=[];
+
+/* ── Entrer, changer de rôle, sortir ─────────────────────────────
+   Quatre gestes, et un seul invariant : une athlète qui est dans une
+   sous-équipe en a exactement UNE principale.
+
+   ajouterASousEquipe(sq, st, pids, role)
+     role « principale » : st devient sa sous-équipe principale ; celle
+       qu'elle quitte la garde en remplaçante, avec son numéro ;
+     role « remplacante » ou « soutien » : elle entre à ce rôle ;
+     sans rôle : principale si elle n'en a pas, remplaçante sinon.
+   Une athlète déjà dans st y change seulement de rôle.
+
+   Le numéro qu'elle reçoit en entrant : celui qu'elle porte déjà, s'il
+   est libre dans st — elle garde son maillot — sinon aucun, et l'écran
+   le dit. On ne lui en invente pas un. */
+function numLibreDans(sq,st,num,saufPid){
+  num=cleanNum(num);
+  return !!num&&!porteurMaillot(sq,num,saufPid,st?st.id:"");
+}
+function ajouterASousEquipe(sq,st,pids,role){
+  var n=0,sansNum=[],doublons=[];
   (pids||[]).forEach(function(pid){
-    if(sq.playerIds.indexOf(pid)===-1||st.playerIds.indexOf(pid)!==-1)return;
-    var ancienne=subteamOf(sq,pid);
-    if(ancienne)retirerDeSousEquipe(ancienne,pid);
-    st.playerIds.push(pid);n++;
-    /* Le numéro de maillot est unique dans la sous-équipe : en changer
-       peut faire tomber sur un 7 déjà porté. On le dit, sans refuser —
-       c'est peut-être le premier geste d'un échange. */
-    var autre=porteurMaillot(sq,numMaillot(sq,pid),pid);
-    if(autre)doublons.push("#"+numMaillot(sq,pid)+" "+shortName(playerById(pid))+" et "+shortName(playerById(autre.playerId)));
+    if(sq.playerIds.indexOf(pid)===-1)return;
+    var avant=roleDans(st,pid);
+    var r=(role==="principale"||role==="remplacante"||role==="soutien")?role
+      :(avant||(subteamOf(sq,pid)?"remplacante":"principale"));
+    if(avant===r)return;
+    if(!changerRoleSE(sq,st,pid,r))return;
+    n++;
+    var num=numDansSousEquipe(sq,pid,st);
+    if(!num){if(roleDans(st,pid)!=="principale")sansNum.push(shortName(playerById(pid)))}
+    else {
+      /* Une principale garde son numéro en entrant, même déjà porté :
+         on le dit, sans refuser — c'est peut-être le premier geste d'un
+         échange. */
+      var autre=porteurMaillot(sq,num,pid,st.id);
+      if(autre)doublons.push("#"+num+" "+shortName(playerById(pid))+" et "+shortName(playerById(autre.playerId)));
+    }
   });
-  if(doublons.length)setTimeout(function(){
-    showToast("⚠️ Maillot en double dans « "+st.name+" » : "+doublons.join(", ")+" — 🔢 Numérotation → Maillot",{tone:"warn",duree:6000});
+  if(doublons.length||sansNum.length)setTimeout(function(){
+    showToast(doublons.length
+      ?"⚠️ Maillot en double dans « "+st.name+" » : "+doublons.join(", ")+" — 🔢 Numérotation → Maillot"
+      :"⚠️ Sans numéro de maillot dans « "+st.name+" » : "+sansNum.join(", ")+
+        " — le sien y est déjà porté. 🔢 Numérotation → Maillot",{tone:"warn",duree:6000});
   },0);
   return n;
 }
-function retirerDeSousEquipe(st,pid){
+/* Le cœur des quatre gestes. Rend false — sans rien toucher — quand le
+   rôle demandé laisserait l'athlète sans sous-équipe principale. */
+function changerRoleSE(sq,st,pid,role){
+  var e=rosterEntry(sq,pid),avant=roleDans(st,pid);
+  if(!e)return false;
+  if(avant===role)return true;
+  if(!st.roles)st.roles={};
+  if(!st.maillots)st.maillots={};
+  if(role==="principale"){
+    var p=subteamOf(sq,pid),num=e.jerseyNumber||"";
+    /* L'ancienne principale la garde en remplaçante, au numéro qu'elle
+       y portait : le numéro reste attaché à sa sous-équipe. */
+    if(p&&p!==st){
+      if(!p.roles)p.roles={};
+      if(!p.maillots)p.maillots={};
+      p.roles[pid]="remplacante";
+      if(num)p.maillots[pid]=num;else delete p.maillots[pid];
+    }
+    /* Ici, le numéro qu'elle y portait déjà ; à défaut, le sien. */
+    var ici=(avant&&st.maillots[pid])||num;
+    if(st.playerIds.indexOf(pid)===-1)st.playerIds.push(pid);
+    delete st.roles[pid];delete st.maillots[pid];
+    e.jerseyNumber=ici||"";
+    return true;
+  }
+  if(avant==="principale"){
+    /* Elle cesse d'être principale ici : une autre sous-équipe dont elle
+       fait partie le devient, sinon le geste n'a pas de sens. */
+    var autre=sousEquipesDe(sq,pid).filter(function(x){return x!==st})[0];
+    if(!autre)return false;
+    var garde=e.jerseyNumber||"";
+    changerRoleSE(sq,autre,pid,"principale");
+    st.roles[pid]=role;
+    if(garde)st.maillots[pid]=garde;
+    return true;
+  }
+  if(!avant){
+    /* Sans sous-équipe principale jusqu'ici : elle y entre en principale,
+       quel que soit le rôle demandé — l'invariant passe avant. */
+    var principaleAilleurs=!!subteamOf(sq,pid);
+    var mien=e.jerseyNumber||"";
+    var libre=numLibreDans(sq,st,mien,pid);
+    st.playerIds.push(pid);
+    if(!principaleAilleurs)return true;
+    if(libre)st.maillots[pid]=mien;
+  }
+  st.roles[pid]=role;
+  return true;
+}
+/* Sortir d'une sous-équipe — et de ses line-ups. Si c'était sa principale,
+   une autre sous-équipe dont elle fait partie le devient. */
+function retirerDeSousEquipe(st,pid,sq){
+  var etaitPrincipale=roleDans(st,pid)==="principale";
   st.playerIds=st.playerIds.filter(function(x){return x!==pid});
+  if(st.roles)delete st.roles[pid];
+  if(st.maillots)delete st.maillots[pid];
   (st.lineups||[]).forEach(function(l){l.playerIds=l.playerIds.filter(function(x){return x!==pid})});
+  if(etaitPrincipale&&sq){
+    var suivante=sousEquipesDe(sq,pid)[0];
+    if(suivante)changerRoleSE(sq,suivante,pid,"principale");
+  }
 }
 function nomSousEquipeLibre(sq,nom,sauf){
   return !(sq.subteams||[]).some(function(x){return x!==sauf&&normTexte(x.name)===normTexte(nom)});
@@ -17838,39 +18978,173 @@ function ouvrirLineup(st,lu,preselection){
   state.modalSel=lu?lu.playerIds.slice():(preselection||[]).filter(function(pid){return st.playerIds.indexOf(pid)!==-1});
   openModal("lineup",st.id+"|"+(lu?lu.id:""),lu?lu.name:"");
 }
+/* Une athlète dans une sous-équipe : son rôle, son numéro ICI, son
+   retrait. Le rôle s'applique au toucher — il s'annule du bandeau. */
+function ouvrirMembreSE(st,pid){
+  state.modalDraft=null;
+  openModal("membrese",st.id+"|"+pid);
+}
+function renderMembreSEModal(){
+  var sq=curSquad();if(!sq)return null;
+  var parts=String(state.modalCtx||"").split("|");
+  var st=subteamById(sq,parts[0]),pid=parts[1],p=playerById(pid);
+  if(!st||!p||!roleDans(st,pid))return null;
+  var r=roleDans(st,pid),princ=subteamOf(sq,pid);
+  var autres=sousEquipesDe(sq,pid).filter(function(x){return x!==st});
+  var d=state.modalDraft||(state.modalDraft={num:numDansSousEquipe(sq,pid,st)});
+  var body=h("div",null);
+  body.appendChild(h("div",{className:"muted",style:{marginBottom:"var(--s3)"}},
+    r==="principale"
+      ?"« "+st.name+" » est sa sous-équipe principale."+(autres.length?" Elle fait aussi partie de "+
+          autres.map(function(x){return "« "+x.name+" » ("+ROLES_SE[roleDans(x,pid)].label.toLowerCase()+")"}).join(", ")+".":"")
+      :"Sa sous-équipe principale est « "+(princ?princ.name:"—")+" »"+
+        (princ&&numDansSaison(sq,pid)?", où elle porte le "+numDansSaison(sq,pid):"")+
+        ". Ici, elle est "+ROLES_SE[r].label.toLowerCase()+"."));
+  body.appendChild(h("div",{className:"field"},h("span",null,"Rôle dans « "+st.name+" »"),
+    segmented({label:"Rôle dans "+st.name,value:r,
+      options:["principale","remplacante","soutien"].map(function(k){return {k:k,l:ROLES_SE[k].choix}}),
+      onpick:function(v){
+        pushUndoSquad("Rôle dans « "+st.name+" »",sq);
+        if(!changerRoleSE(sq,st,pid,v)){
+          undoStack.pop();
+          showToast("⚠️ « "+st.name+" » est sa seule sous-équipe : elle y reste principale.",{tone:"warn",duree:4500});
+          return;
+        }
+        logAct("roster",logWho(sq,pid)+" : "+ROLES_SE[v].label.toLowerCase()+" dans « "+st.name+" »",
+          {teamId:sq.teamId,seasonId:sq.seasonId,playerId:pid});
+        state.modalDraft=null;saveNow();render();
+        showToast("🧩 "+shortName(p)+" : "+ROLES_SE[v].label.toLowerCase()+" dans « "+st.name+" »",
+          {tone:"ok",action:{label:"Annuler",onclick:doUndo}});
+      }})));
+  if(r==="principale"&&!autres.length)body.appendChild(h("div",{className:"muted",style:{marginTop:"4px"}},
+    "Pour qu'elle soit remplaçante ou soutien ici, ajoutez-la d'abord à une autre sous-équipe, qui deviendra sa principale."));
+  var inp=h("input",{type:"text",inputmode:"numeric",value:d.num||"",placeholder:"—",
+    "aria-label":"Numéro de maillot dans "+st.name,autocomplete:"off",
+    style:{marginBottom:"0",flex:"1",minWidth:"0"}});
+  inp.addEventListener("input",function(e){d.num=cleanNum(e.target.value);if(e.target.value!==d.num)e.target.value=d.num});
+  body.appendChild(h("div",{className:"field",style:{marginTop:"var(--s3)"}},
+    h("span",null,"Numéro de maillot dans « "+st.name+" »"),
+    h("div",{className:"row-between",style:{gap:"8px"}},inp,
+      h("button",{className:"btn btn-primary sm",type:"button",onclick:function(){
+        var n=cleanNum(d.num);
+        if(n===numDansSousEquipe(sq,pid,st)){showToast("Numéro inchangé");return}
+        pushUndoSquad("Maillot dans « "+st.name+" »",sq);
+        if(!n){poserNumDansSousEquipe(sq,pid,st,"");scheduleAutoSave();state.modalDraft=null;render();
+          showToast("Numéro retiré",{action:{label:"Annuler",onclick:doUndo}});return}
+        assignerMaillot(sq,pid,n,function(){state.modalDraft=null;saveNow();render();
+          showToast("👕 #"+n+" dans « "+st.name+" »",{tone:"ok",action:{label:"Annuler",onclick:doUndo}})},st);
+      }},"Poser"))));
+  body.appendChild(h("div",{className:"muted"},
+    "Unique dans « "+st.name+" » : un numéro déjà porté ici s'échange. "+
+    (r==="principale"?"C'est aussi celui de son maillot produit.":"Son maillot produit reste celui de sa sous-équipe principale.")));
+  var boutons=[h("button",{className:"btn btn-ghost full",type:"button",onclick:closeModal},"Fermer"),
+    h("button",{className:"btn btn-danger-o full",type:"button",onclick:function(){
+      pushUndoSquad("Athlète retirée de la sous-équipe",sq);
+      retirerDeSousEquipe(st,pid,sq);
+      state.modalDraft=null;closeModal();saveNow();render();
+      var np=subteamOf(sq,pid);
+      showToast(shortName(p)+" retirée de « "+st.name+" »"+(r==="principale"&&np?" — principale désormais dans « "+np.name+" »":""),
+        {action:{label:"Annuler",onclick:doUndo}});
+    }},"Retirer de « "+st.name+" »")];
+  return sheetShell({title:fullName(p)+" · "+st.name,buttons:boutons},body);
+}
+defModal("membrese",renderMembreSEModal,{autofocus:false});
 /* Côté équipe — saisie, rencontres, objectifs, physique, maillots,
    sous-équipes — on parle en numéro de MAILLOT. La sélection garde le
-   sien (numOf, entry.number). */
+   sien (numOf, entry.number).
+
+   Un numéro de maillot appartient à un couple athlète × sous-équipe :
+   Léa porte le 7 dans l'Équipe A, sa principale, et le 14 dans
+   l'Équipe B où elle est remplaçante. */
+/* Le numéro de sa sous-équipe PRINCIPALE — ou de l'équipe, si elle
+   n'est dans aucune. C'est celui des maillots produits et remis. */
 function numDansSaison(sq,pid){var e=rosterEntry(sq,pid);return (e&&e.jerseyNumber)||""}
-function numMaillot(sq,pid){return numDansSaison(sq,pid)}
-/* Le groupe dans lequel un numéro de maillot doit être unique : sa
-   sous-équipe, ou « sans sous-équipe ». */
+/* Le numéro qu'elle porte DANS une sous-équipe donnée : "" si elle n'en
+   fait pas partie, ou n'y a pas encore de numéro. st null : l'équipe. */
+function numDansSousEquipe(sq,pid,st){
+  if(!st)return numDansSaison(sq,pid);
+  var r=roleDans(st,pid);
+  if(!r)return "";
+  if(r==="principale")return numDansSaison(sq,pid);
+  return (st.maillots&&st.maillots[pid])||"";
+}
+function poserNumDansSousEquipe(sq,pid,st,num){
+  num=cleanNum(num);
+  var r=st?roleDans(st,pid):"";
+  if(r&&r!=="principale"){
+    if(!st.maillots)st.maillots={};
+    if(num)st.maillots[pid]=num;else delete st.maillots[pid];
+    return;
+  }
+  var e=rosterEntry(sq,pid);if(e)e.jerseyNumber=num;
+}
+/* Le numéro qu'on affiche : celui de la sous-équipe qu'on lit, quand
+   elle en fait partie — sa principale d'abord ; sinon celui de sa
+   principale. Une remplaçante lue dans l'Équipe B y porte son 14. */
+function numMaillot(sq,pid){
+  var l=sousEquipesActives(sq);
+  if(l.length){
+    var p=subteamOf(sq,pid);
+    if(!(p&&l.indexOf(p)!==-1)){
+      for(var i=0;i<l.length;i++)if(roleDans(l[i],pid))return numDansSousEquipe(sq,pid,l[i]);
+    }
+  }
+  return numDansSaison(sq,pid);
+}
+/* Le groupe dans lequel un numéro doit être unique, pour le maillot de
+   sa sous-équipe principale : celle-ci, ou « sans sous-équipe ». */
 function groupeMaillot(sq,pid){var st=subteamOf(sq,pid);return st?st.id:""}
 function nomGroupeMaillot(sq,gid){
   var st=null;(sq.subteams||[]).forEach(function(x){if(x.id===gid)st=x});
   return st?st.name:(sq.subteams&&sq.subteams.length?"Sans sous-équipe":"L'équipe");
 }
-/* L'autre athlète de l'équipe qui porte ce numéro de maillot dans le
-   même groupe — celle avec qui il y aurait doublon. */
+/* Les groupes de numérotation : chaque sous-équipe avec TOUTES ses
+   athlètes, quel que soit leur rôle, puis celles qui n'en ont aucune. */
+function groupesMaillot(sq){
+  var out=(sq.subteams||[]).map(function(st){return {id:st.id,nom:st.name,st:st,ids:subteamMembers(sq,st)}});
+  var sans=(sq.playerIds||[]).filter(function(pid){return playerById(pid)&&!subteamOf(sq,pid)});
+  if(sans.length||!out.length)out.push({id:"",nom:out.length?"Sans sous-équipe":"L'équipe",st:null,ids:sans});
+  return out;
+}
+/* L'autre athlète qui porte ce numéro DANS LE MÊME GROUPE — celle avec
+   qui il y aurait doublon. `gid` : une sous-équipe, "" pour l'équipe
+   sans sous-équipe, ou absent pour la sous-équipe principale de
+   saufPid. Rend {playerId, st}. */
 function porteurMaillot(sq,num,saufPid,gid){
   num=cleanNum(num);if(!num||!sq)return null;
   if(gid===undefined)gid=saufPid?groupeMaillot(sq,saufPid):"";
   var out=null;
+  if(gid){
+    var st=subteamById(sq,gid);if(!st)return null;
+    subteamMembers(sq,st).forEach(function(pid){
+      if(out||pid===saufPid)return;
+      if(numDansSousEquipe(sq,pid,st)===num)out={playerId:pid,st:st};
+    });
+    return out;
+  }
   (sq.playerIds||[]).forEach(function(pid){
-    if(out||pid===saufPid)return;
-    var e=rosterEntry(sq,pid);
-    if(e&&e.jerseyNumber===num&&groupeMaillot(sq,pid)===gid)out=e;
+    if(out||pid===saufPid||subteamOf(sq,pid))return;
+    if(numDansSaison(sq,pid)===num)out={playerId:pid,st:null};
   });
   return out;
 }
-/* Les athlètes dont le numéro de maillot est en double dans son groupe. */
-function doublonsMaillot(sq){
-  var vus={},out={};
-  (sq&&sq.playerIds||[]).forEach(function(pid){
-    var e=rosterEntry(sq,pid);if(!e||!e.jerseyNumber)return;
-    var k=groupeMaillot(sq,pid)+"|"+e.jerseyNumber;
-    if(vus[k]){out[pid]=true;out[vus[k]]=true}else vus[k]=pid;
+/* Les doublons, membre par membre : « idDeSousEquipe|pid » → true. */
+function doublonsParGroupe(sq){
+  var out={};
+  if(!sq)return out;
+  groupesMaillot(sq).forEach(function(g){
+    var vus={};
+    g.ids.forEach(function(pid){
+      var n=numDansSousEquipe(sq,pid,g.st);if(!n)return;
+      if(vus[n]){out[g.id+"|"+pid]=true;out[g.id+"|"+vus[n]]=true}else vus[n]=pid;
+    });
   });
+  return out;
+}
+/* Les athlètes qui ont un numéro en double dans l'un de ses groupes. */
+function doublonsMaillot(sq){
+  var out={},d=doublonsParGroupe(sq);
+  Object.keys(d).forEach(function(k){out[k.slice(k.indexOf("|")+1)]=true});
   return out;
 }
 /* Le numéro tel qu'il s'affiche dans une liste de l'équipe : celui qui
@@ -17888,48 +19162,60 @@ function numLigne(sq,pid){
   if((sq.playerIds||[]).indexOf(pid)!==-1)return libNum(sq,pid);
   return numOf(sq,pid);
 }
-/* Poser un numéro de maillot. Même geste que pour la sélection : un
+/* Poser un numéro de maillot dans un groupe — sa sous-équipe principale
+   si `st` n'est pas donnée. Même geste que pour la sélection : un
    numéro déjà porté DANS LE GROUPE s'échange, et on le demande. */
-function assignerMaillot(sq,pid,num,apres){
+function assignerMaillot(sq,pid,num,apres,st){
   var e=rosterEntry(sq,pid);if(!e)return false;
+  if(st===undefined)st=subteamOf(sq,pid);
+  if(st&&!roleDans(st,pid))return false;
   num=cleanNum(num);
-  var avant=e.jerseyNumber||"";
+  var gid=st?st.id:"";
+  var avant=numDansSousEquipe(sq,pid,st);
+  var dans=(st&&roleDans(st,pid)!=="principale")?" dans « "+st.name+" »":"";
   function poser(n,autre){
-    e.jerseyNumber=n;
-    logAct("number",logWho(sq,pid)+" : maillot "+(avant||"—")+" → "+(n||"—")+
+    poserNumDansSousEquipe(sq,pid,st,n);
+    logAct("number",logWho(sq,pid)+" : maillot "+(avant||"—")+" → "+(n||"—")+dans+
       (autre?" (échangé avec "+fullName(playerById(autre.playerId))+")":""),
       {teamId:sq.teamId,seasonId:sq.seasonId,playerId:pid});
     scheduleAutoSave();
   }
   if(num&&avant===num){poser("",null);if(apres)apres();return true}
-  var autre=porteurMaillot(sq,num,pid);
+  var autre=porteurMaillot(sq,num,pid,gid);
   if(autre){
-    var qui=fullName(playerById(autre.playerId)),gr=nomGroupeMaillot(sq,groupeMaillot(sq,pid));
+    var qui=fullName(playerById(autre.playerId)),gr=nomGroupeMaillot(sq,gid);
     return confirmAct((avant
       ?"Le maillot "+num+" est porté par "+qui+" ("+gr+").\nÉchanger ? "+qui+" prendra le "+avant+"."
       :"Le maillot "+num+" est porté par "+qui+" ("+gr+").\nLe lui prendre ? "+qui+" se retrouvera sans numéro de maillot."),
-      function(){autre.jerseyNumber=avant;poser(num,autre);if(apres)apres()},
+      function(){poserNumDansSousEquipe(sq,autre.playerId,autre.st,avant);poser(num,autre);if(apres)apres()},
       {confirm:avant?"Échanger":"Le lui prendre",tone:"primary"});
   }
   poser(num,null);if(apres)apres();
   return true;
 }
-function trierParNumero(sq,ids){
+/* Rangées par numéro : celui de la sous-équipe donnée, sinon celui de
+   la principale. */
+function trierParNumero(sq,ids,st){
+  function n(pid){return parseInt(st?numDansSousEquipe(sq,pid,st):numDansSaison(sq,pid),10)}
   return ids.slice().sort(function(a,b){
-    var na=parseInt(numDansSaison(sq,a),10),nb=parseInt(numDansSaison(sq,b),10);
+    var na=n(a),nb=n(b);
     if(isNaN(na))na=9999;if(isNaN(nb))nb=9999;return na-nb;
   });
 }
-function libelleAthlete(sq,pid){
-  var n=numDansSaison(sq,pid);return (n?"#"+n+" ":"")+shortName(playerById(pid));
+function libelleAthlete(sq,pid,st){
+  var n=st?numDansSousEquipe(sq,pid,st):numDansSaison(sq,pid);
+  return (n?"#"+n+" ":"")+shortName(playerById(pid));
 }
 function renderSubteamsPane(squad){
   if(!squad)return h("div",{className:"empty"},"Aucune saison active");
   var ferme=seasonClosed(squad);
   var wrap=h("div",null);
   wrap.appendChild(h("div",{className:"hint"},
-    "Une ",h("b",null,"sous-équipe")," partage l'équipe (Équipe A, Équipe B…) : ",h("b",null,"une athlète n'appartient qu'à une seule"),
-    ", et seules les athlètes de l'équipe (offre confirmée) peuvent en faire partie. Créez-la vide, puis ajoutez les athlètes au fil des jours. ",
+    "Une ",h("b",null,"sous-équipe")," partage l'équipe (Équipe A, Équipe B…). Une athlète peut faire partie de ",
+    h("b",null,"plusieurs")," sous-équipes, mais n'en a qu'",h("b",null,"une principale")," : dans les autres, elle est ",
+    h("b",null,"remplaçante")," ou ",h("b",null,"soutien"),", et y porte son propre numéro de maillot. ",
+    "Seules les athlètes de l'équipe (offre confirmée) peuvent en faire partie. Créez-la vide, puis ajoutez les athlètes au fil des jours. ",
+    "Touchez une athlète pour changer son rôle, son numéro, ou la retirer. ",
     "Chaque sous-équipe porte ses ",h("b",null,"line-ups"),", où une même athlète peut figurer plusieurs fois."));
   var equipe=squad.playerIds.filter(function(pid){return playerById(pid)});
   wrap.appendChild(h("div",{className:"btn-row",style:{marginBottom:"12px"}},
@@ -17942,51 +19228,57 @@ function renderSubteamsPane(squad){
       sub:"Créez une sous-équipe — elle peut rester vide — puis ajoutez-y des athlètes."}));
     return wrap;
   }
-  function puce(pid,onRetirer){
-    return h("span",{className:"badge",style:{background:"#0F172A",color:"#CBD5E1",borderColor:"#334155",
-      padding:"4px 4px 4px 9px",display:"inline-flex",alignItems:"center",gap:"4px"}},
-      libelleAthlete(squad,pid),
-      onRetirer?h("button",{className:"subteam-edit",type:"button","aria-label":"Retirer "+fullName(playerById(pid)),
-        style:{minWidth:"28px",minHeight:"28px"},onclick:onRetirer},"✕"):null);
+  /* Une athlète dans la carte d'une sous-équipe : son numéro ICI, son
+     rôle quand elle n'y est pas principale. La toucher ouvre son rôle,
+     son numéro et son retrait. */
+  function puce(pid,st){
+    var r=st?roleDans(st,pid):"principale",sec=r&&r!=="principale";
+    var p=playerById(pid);
+    var corps=[libelleAthlete(squad,pid,st),sec?h("span",{className:"se-role"},ROLES_SE[r].court):null];
+    if(!st||ferme)return h("span",{className:"badge se-membre"+(sec?" sec":"")},corps);
+    return h("button",{className:"badge se-membre"+(sec?" sec":""),type:"button",
+      "aria-label":fullName(p)+" — "+ROLES_SE[r].label+" dans « "+st.name+" » : rôle, numéro, retrait",
+      onclick:function(){ouvrirMembreSE(st,pid)}},corps);
   }
   function carte(st){
-    var ids=trierParNumero(squad,subteamMembers(squad,st));
-    var libres=equipe.filter(function(pid){return !subteamOf(squad,pid)}).length;
+    var ids=trierParNumero(squad,subteamMembers(squad,st),st);
+    var nPrinc=ids.filter(function(pid){return roleDans(st,pid)==="principale"}).length;
+    var libres=equipe.filter(function(pid){return st.playerIds.indexOf(pid)===-1}).length;
     var c=h("div",{className:"card"});
     c.appendChild(h("div",{className:"row-between"},
       h("div",{style:{minWidth:"0"}},
         h("div",{style:{fontSize:"16px",fontWeight:"700",color:"#F8FAFC"}},st.name),
         h("div",{className:"muted",style:{marginTop:"3px"}},
-          plural(ids.length,"athlète")+" · "+plural(st.lineups.length,"line-up"))),
+          plural(ids.length,"athlète")+(nPrinc!==ids.length?" dont "+nPrinc+" principale"+(nPrinc>1?"s":""):"")+
+          " · "+plural(st.lineups.length,"line-up"))),
       h("div",{className:"btn-row",style:{flexShrink:"0"}},
         h("button",{className:"btn btn-ghost xs",type:"button",disabled:ferme,"aria-label":"Renommer "+st.name,
           onclick:function(){renommerSousEquipe(squad,st)}},"✏️"),
         h("button",{className:"btn btn-danger-o xs",type:"button",disabled:ferme,"aria-label":"Supprimer "+st.name,
           onclick:function(){supprimerSousEquipe(squad,st)}},"🗑️"))));
     c.appendChild(h("div",{style:{display:"flex",gap:"5px",flexWrap:"wrap",marginTop:"10px"}},
-      ids.length?ids.map(function(pid){
-        return puce(pid,ferme?null:function(){
-          pushUndoSquad("Athlète retirée de la sous-équipe",squad);
-          retirerDeSousEquipe(st,pid);saveNow();render();
-          showToast(shortName(playerById(pid))+" retirée de « "+st.name+" »",{action:{label:"Annuler",onclick:doUndo}});
-        });
-      }):h("span",{className:"muted"},"Vide — ajoutez des athlètes.")));
+      ids.length?ids.map(function(pid){return puce(pid,st)})
+        :h("span",{className:"muted"},"Vide — ajoutez des athlètes.")));
     c.appendChild(h("div",{className:"btn-row",style:{marginTop:"10px"}},
-      h("button",{className:"btn btn-ghost sm",type:"button",disabled:ferme||!equipe.length,
-        onclick:function(){ouvrirAjoutAthletes(st)}},"+ Ajouter des athlètes"+(libres?" ("+libres+(libres>1?" libres)":" libre)"):""))));
+      h("button",{className:"btn btn-ghost sm",type:"button",disabled:ferme||!libres,
+        onclick:function(){ouvrirAjoutAthletes(st)}},"+ Ajouter des athlètes"+(libres?" ("+libres+")":""))));
     /* Les line-ups de la sous-équipe */
     c.appendChild(h("div",{className:"section-title",style:{marginTop:"12px"}},"Line-ups"));
     if(!st.lineups.length)c.appendChild(h("div",{className:"muted"},
       ids.length?"Aucun line-up.":"Ajoutez d'abord des athlètes à la sous-équipe."));
     st.lineups.forEach(function(lu){
-      var lids=trierParNumero(squad,lu.playerIds);
+      var lids=trierParNumero(squad,lu.playerIds,st);
       c.appendChild(h("div",{className:"card tight",style:{marginTop:"6px"}},
         h("div",{className:"row-between"},
           h("div",{style:{fontWeight:"700",color:"#E2E8F0"}},lu.name+" · "+plural(lids.length,"athlète")),
           h("button",{className:"btn btn-ghost xs",type:"button",disabled:ferme,"aria-label":"Modifier le line-up "+lu.name,
             onclick:function(){ouvrirLineup(st,lu)}},"✏️")),
         h("div",{style:{display:"flex",gap:"5px",flexWrap:"wrap",marginTop:"6px"}},
-          lids.length?lids.map(function(pid){return puce(pid,null)}):h("span",{className:"muted"},"Vide"))));
+          lids.length?lids.map(function(pid){
+            var r=roleDans(st,pid),sec=r&&r!=="principale";
+            return h("span",{className:"badge se-membre"+(sec?" sec":"")},libelleAthlete(squad,pid,st),
+              sec?h("span",{className:"se-role"},ROLES_SE[r].court):null);
+          }):h("span",{className:"muted"},"Vide"))));
     });
     c.appendChild(h("div",{className:"btn-row",style:{marginTop:"8px"}},
       h("button",{className:"btn btn-ghost sm",type:"button",disabled:ferme||!ids.length,
@@ -18483,70 +19775,85 @@ function renderNumberingPane(squad){
 }
 
 /* ── Numérotation des MAILLOTS ─────────────────────────────────
-   Le numéro floqué. Unique dans la sous-équipe : l'Équipe A et
-   l'Équipe B ont chacune leur 7. Seules les athlètes de l'équipe en
-   portent un — une convoquée n'a pas de maillot. Même geste que pour
-   la sélection : on touche une athlète, puis un numéro de la grille, et
-   l'écran passe à la suivante. Un numéro déjà porté dans SON groupe
-   s'échange ; porté dans une autre sous-équipe, il est libre pour elle. */
+   Le numéro floqué, rattaché à la SOUS-ÉQUIPE : il n'y est porté
+   qu'une fois, et l'Équipe A et l'Équipe B ont chacune leur 7. Une
+   athlète de deux sous-équipes porte un numéro dans chacune — sa
+   principale, et celle où elle est remplaçante ou soutien. Seules les
+   athlètes de l'équipe en portent un — une convoquée n'a pas de
+   maillot. Même geste que pour la sélection : on touche une athlète,
+   puis un numéro de la grille, et l'écran passe à la suivante. Un
+   numéro déjà porté dans LA sous-équipe s'échange ; porté dans une
+   autre, il est libre ici.
+
+   Une ligne de la liste est un couple athlète × sous-équipe, désigné
+   par « gid|pid » — gid vide pour l'équipe sans sous-équipe. */
 function renderNumerotationMaillot(squad){
   if(!squad)return h("div",{className:"empty"},"Aucune saison active");
   var equipe=(squad.playerIds||[]).filter(function(pid){return playerById(pid)});
   if(!equipe.length)return emptyState({icon:"👕",title:"L'équipe est vide",small:true,
     sub:"Les numéros de maillot se donnent aux athlètes de l'équipe, une fois leur offre confirmée. "+
         "Pendant la sélection, c'est le numéro de sélection qui compte."});
-  var doubl=doublonsMaillot(squad);
-  /* Les groupes : chaque sous-équipe, puis celles qui n'en ont pas. */
-  var groupes=(squad.subteams||[]).map(function(st){
-    return {id:st.id,nom:st.name,ids:trierParNumero(squad,subteamMembers(squad,st))};
+  var doubl=doublonsParGroupe(squad);
+  /* Les groupes : chaque sous-équipe, toutes ses athlètes ; puis celles
+     qui n'en ont aucune. */
+  var groupes=groupesMaillot(squad).map(function(g){
+    return {id:g.id,nom:g.nom,st:g.st,ids:trierParNumero(squad,g.ids,g.st)};
   });
-  var sansSE=trierParNumero(squad,equipe.filter(function(pid){return !subteamOf(squad,pid)}));
-  if(sansSE.length||!groupes.length)groupes.push({id:"",nom:groupes.length?"Sans sous-équipe":"L'équipe",ids:sansSE});
-  var ordre=[];groupes.forEach(function(g){ordre=ordre.concat(g.ids)});
-  if(state.numPlayerM&&ordre.indexOf(state.numPlayerM)===-1)state.numPlayerM=null;
+  var ordre=[];
+  groupes.forEach(function(g){g.ids.forEach(function(pid){ordre.push({gid:g.id,pid:pid,st:g.st})})});
+  function cle(x){return x.gid+"|"+x.pid}
+  function rang(k){for(var i=0;i<ordre.length;i++)if(cle(ordre[i])===k)return i;return -1}
+  /* Une sélection d'avant la v7.27 ne désignait que l'athlète : c'est
+     sa sous-équipe principale qu'elle voulait dire. */
+  var cur=state.numPlayerM||null;
+  if(cur&&cur.indexOf("|")===-1)cur=groupeMaillot(squad,cur)+"|"+cur;
+  if(cur&&rang(cur)===-1)cur=null;
+  state.numPlayerM=cur;
   var plusHaut=20;
-  equipe.forEach(function(pid){var n=parseInt(numMaillot(squad,pid),10);if(n>plusHaut)plusHaut=n});
+  ordre.forEach(function(x){var n=parseInt(numDansSousEquipe(squad,x.pid,x.st),10);if(n>plusHaut)plusHaut=n});
   var fin=state.numMaillotTout?99:plusHaut;
 
-  /* ── L'athlète choisie : la grille de SON groupe ─────────── */
-  if(state.numPlayerM){
-    var pid0=state.numPlayerM,e0=rosterEntry(squad,pid0),p0=playerById(pid0);
-    var gid=groupeMaillot(squad,pid0),idx=ordre.indexOf(pid0);
+  /* ── L'athlète choisie : la grille de CETTE sous-équipe ──── */
+  if(cur){
+    var idx=rang(cur),x0=ordre[idx],pid0=x0.pid,st0=x0.st,gid=x0.gid;
+    var e0=rosterEntry(squad,pid0),p0=playerById(pid0);
+    var r0=st0?roleDans(st0,pid0):"principale";
+    var num0=numDansSousEquipe(squad,pid0,st0);
     function suivanteSans(){
       for(var i=1;i<=ordre.length;i++){
         var x=ordre[(idx+i)%ordre.length];
-        if(!numMaillot(squad,x))return x;
+        if(!numDansSousEquipe(squad,x.pid,x.st))return cle(x);
       }
       return null;
     }
     var tete=h("div",{className:"num-head"},
       h("div",{className:"row-between"},
         h("button",{className:"btn btn-ghost xs",type:"button",onclick:function(){state.numPlayerM=null;render()}},"← Liste"),
-        h("div",{className:"muted"},nomGroupeMaillot(squad,gid))),
+        h("div",{className:"muted"},nomGroupeMaillot(squad,gid)+(r0!=="principale"?" · "+ROLES_SE[r0].label.toLowerCase():""))),
       h("div",{style:{display:"flex",alignItems:"center",gap:"10px",marginTop:"8px"}},
-        h("span",{className:"num-badge"+(doubl[pid0]?" dup":""),style:{display:"inline-flex",alignItems:"center",
-          justifyContent:"center",flexShrink:"0"}},e0.jerseyNumber||"—"),
+        h("span",{className:"num-badge"+(doubl[cur]?" dup":""),style:{display:"inline-flex",alignItems:"center",
+          justifyContent:"center",flexShrink:"0"}},num0||"—"),
         h("div",{style:{flex:"1",minWidth:"0"}},
           h("div",{className:"pname"},fullName(p0)),
           h("div",{className:"psub"},(e0.number?"Sélection #"+e0.number+" · ":"")+
-            (e0.jerseyNumber?"Touchez un numéro. Le sien le retire.":"Touchez un numéro de maillot."))),
+            (num0?"Touchez un numéro. Le sien le retire.":"Touchez un numéro de maillot."))),
         h("div",{className:"btn-row",style:{flexShrink:"0"}},
           h("button",{className:"btn btn-ghost xs",type:"button",disabled:idx<=0,"aria-label":"Athlète précédente",
-            onclick:function(){state.numPlayerM=ordre[idx-1];render()}},"←"),
+            onclick:function(){state.numPlayerM=cle(ordre[idx-1]);render()}},"←"),
           h("button",{className:"btn btn-ghost xs",type:"button",disabled:idx>=ordre.length-1,"aria-label":"Athlète suivante",
-            onclick:function(){state.numPlayerM=ordre[idx+1];render()}},"→"))));
+            onclick:function(){state.numPlayerM=cle(ordre[idx+1]);render()}},"→"))));
     var grille=h("div",{className:"seq-grid"});
     for(var n=1;n<=fin;n++)(function(t){
       var porteur=porteurMaillot(squad,t,pid0,gid);
-      var mien=e0.jerseyNumber===t;
+      var mien=num0===t;
       var tuile=h("button",{className:"seq-tile"+(mien?" mine":"")+(porteur?" taken":""),type:"button",
         "aria-label":"Maillot "+t+(porteur?" — porté par "+fullName(playerById(porteur.playerId)):""),
         onclick:function(){
           assignerMaillot(squad,pid0,t,function(){
             saveNow();
-            if(e0.jerseyNumber===t){var s2=suivanteSans();if(s2)state.numPlayerM=s2}
+            if(numDansSousEquipe(squad,pid0,st0)===t){var s2=suivanteSans();if(s2)state.numPlayerM=s2}
             render();
-          });
+          },st0);
         }},h("span",null,t));
       if(porteur)tuile.appendChild(h("span",{className:"who"},shortName(playerById(porteur.playerId))));
       else if(mien)tuile.appendChild(h("span",{className:"who"},shortName(p0)));
@@ -18555,7 +19862,8 @@ function renderNumerotationMaillot(squad){
     return {head:tete,body:h("div",null,
       h("div",{className:"muted",style:{marginBottom:"8px"}},
         "Grisés : les maillots déjà portés dans « "+nomGroupeMaillot(squad,gid)+" ». "+
-        "Un numéro porté dans une autre sous-équipe reste libre ici."),
+        "Un numéro porté dans une autre sous-équipe reste libre ici."+
+        (r0!=="principale"?" Son maillot produit reste celui de sa sous-équipe principale.":"")),
       grille,
       fin<99?h("button",{className:"btn btn-ghost xs",type:"button",style:{marginTop:"10px"},
         onclick:function(){state.numMaillotTout=true;render()}},"Jusqu'à 99"):null)};
@@ -18563,32 +19871,41 @@ function renderNumerotationMaillot(squad){
 
   /* ── La liste, sous-équipe par sous-équipe ───────────────── */
   var wrap=h("div",null,h("div",{className:"hint"},
-    "Le ",h("b",null,"numéro de maillot")," est celui qui est floqué. Il est ",h("b",null,"unique dans la sous-équipe"),
-    " : l'Équipe A et l'Équipe B peuvent avoir chacune leur 7. Le numéro de sélection, lui, reste unique dans toute l'équipe — "+
+    "Le ",h("b",null,"numéro de maillot")," est celui qui est floqué. Il est rattaché à la ",h("b",null,"sous-équipe"),
+    " et n'y est porté qu'une fois : l'Équipe A et l'Équipe B peuvent avoir chacune leur 7, et une athlète de deux "+
+    "sous-équipes porte un numéro dans chacune. Le numéro de sélection, lui, reste unique dans toute l'équipe — "+
     "c'est le seul que voient les sélectionneurs."));
-  var sans=equipe.filter(function(pid){return !numMaillot(squad,pid)});
-  /* Reprendre le numéro de sélection : un geste voulu, jamais d'office,
-     et seulement là où il ne crée pas de doublon dans le groupe. */
-  var reprenables=sans.filter(function(pid){
-    var sel=numOf(squad,pid);return sel&&!porteurMaillot(squad,sel,pid);
-  });
+  var sans=ordre.filter(function(x){return !numDansSousEquipe(squad,x.pid,x.st)});
+  /* Reprendre : le numéro qu'elle porte déjà dans sa principale — pour
+     une remplaçante —, sinon son numéro de sélection. Un geste voulu,
+     jamais d'office, et seulement là où il ne crée pas de doublon dans
+     la sous-équipe. */
+  function candidat(x){
+    var c=[];
+    if(x.st&&roleDans(x.st,x.pid)!=="principale")c.push(numDansSaison(squad,x.pid));
+    c.push(numOf(squad,x.pid));
+    for(var i=0;i<c.length;i++)if(c[i]&&!porteurMaillot(squad,c[i],x.pid,x.gid))return c[i];
+    return "";
+  }
+  var reprenables=sans.filter(function(x){return !!candidat(x)});
   var nd=Object.keys(doubl).length;
   wrap.appendChild(h("div",{className:"kpiGrid",style:{marginBottom:"12px"}},
-    kpi({label:"Numérotées",value:(equipe.length-sans.length)+"/"+equipe.length,hint:sans.length?plural(sans.length,"sans numéro"):"toutes"}),
+    kpi({label:"Numérotées",value:(ordre.length-sans.length)+"/"+ordre.length,hint:sans.length?plural(sans.length,"sans numéro"):"toutes"}),
     kpi({label:"Doublons",value:String(nd),hint:nd?"dans une même sous-équipe":"aucun"})));
   if(reprenables.length)wrap.appendChild(h("div",{className:"card tight",style:{marginBottom:"12px"}},
     h("div",{className:"row-between",style:{gap:"8px"}},
       h("div",{className:"muted",style:{minWidth:"0"}},
         plural(reprenables.length,"athlète")+" sans numéro de maillot peu"+(reprenables.length>1?"vent":"t")+
-        " garder son numéro de sélection."),
+        " garder le sien, ou son numéro de sélection."),
       h("button",{className:"btn btn-ghost sm",type:"button",onclick:function(){
-        pushUndoSquad("Numéros de maillot repris de la sélection",squad);
+        pushUndoSquad("Numéros de maillot repris",squad);
         var k=0;
-        reprenables.forEach(function(pid){
-          var sel=numOf(squad,pid);
-          if(sel&&!porteurMaillot(squad,sel,pid)){rosterEntry(squad,pid).jerseyNumber=sel;k++}
+        /* Un à un : chaque numéro posé compte pour les suivantes. */
+        reprenables.forEach(function(x){
+          var c=candidat(x);
+          if(c&&!numDansSousEquipe(squad,x.pid,x.st)){poserNumDansSousEquipe(squad,x.pid,x.st,c);k++}
         });
-        logAct("number","Numéros de maillot repris de la sélection — "+plural(k,"athlète"),{teamId:squad.teamId,seasonId:squad.seasonId});
+        logAct("number","Numéros de maillot repris — "+plural(k,"athlète"),{teamId:squad.teamId,seasonId:squad.seasonId});
         saveNow();render();
         showToast("✅ "+plural(k,"numéro")+" de maillot repris",{tone:"ok",action:{label:"Annuler",onclick:doUndo}});
       }},"Reprendre ("+reprenables.length+")"))));
@@ -18596,16 +19913,18 @@ function renderNumerotationMaillot(squad){
     if(!g.ids.length)return;
     wrap.appendChild(h("div",{className:"section-title"},g.nom+" · "+plural(g.ids.length,"athlète")));
     g.ids.forEach(function(pid){
-      var e=rosterEntry(squad,pid),p=playerById(pid);
+      var e=rosterEntry(squad,pid),p=playerById(pid),k=g.id+"|"+pid;
+      var r=g.st?roleDans(g.st,pid):"principale",num=numDansSousEquipe(squad,pid,g.st);
       wrap.appendChild(h("div",{className:"list-row",style:{cursor:"pointer"},
-        onclick:function(){state.numPlayerM=pid;render()}},
-        h("span",{className:"num-badge"+(doubl[pid]?" dup":""),
+        onclick:function(){state.numPlayerM=k;render()}},
+        h("span",{className:"num-badge"+(doubl[k]?" dup":""),
           style:{display:"inline-flex",alignItems:"center",justifyContent:"center",
-            color:e.jerseyNumber?"#F8FAFC":"#94A3B8"}},e.jerseyNumber||"—"),
+            color:num?"#F8FAFC":"#94A3B8"}},num||"—"),
         h("div",{className:"body"},
           h("div",{className:"pname"},fullName(p)),
-          h("div",{className:"psub"},(e.number?"Sélection #"+e.number:"Sans numéro de sélection")+
-            (doubl[pid]?" · ⚠️ maillot en double dans la sous-équipe":""))),
+          h("div",{className:"psub"},(r!=="principale"?ROLES_SE[r].label+" · ":"")+
+            (e.number?"Sélection #"+e.number:"Sans numéro de sélection")+
+            (doubl[k]?" · ⚠️ maillot en double dans la sous-équipe":""))),
         h("span",{className:"muted"},"▸")));
     });
   });
@@ -18706,7 +20025,8 @@ function statsBloc(se,idx,pid){
 }
 function ligneMeta(sq,pid){
   var p=playerById(pid),e=rosterEntry(sq,pid);
-  return {name:p?fullName(p):"",number:e?(e.jerseyNumber||""):"",position:e?(e.position||""):""};
+  /* Le numéro du jour : celui de la sous-équipe qu'on relève. */
+  return {name:p?fullName(p):"",number:e?numMaillot(sq,pid):"",position:e?(e.position||""):""};
 }
 /* Le total du match, refait depuis ses blocs. Les lignes vides tombent
    — une athlète qu'on a touchée puis remise à zéro n'a pas « joué » ce
@@ -18733,8 +20053,10 @@ function majTotauxMatch(sq,se){
   });
   refreshSetMirrors(se);
 }
-/* Poser un compteur dans un bloc. Le total du match suit, toujours. */
-function ecrireBloc(sq,se,idx,pid,key,v){
+/* Poser un compteur dans un bloc. Le total du match suit, toujours.
+   `seId` : la sous-équipe pour laquelle elle joue, inscrite sur la
+   ligne qui naît — voir « À quelle sous-équipe appartient un geste ». */
+function ecrireBloc(sq,se,idx,pid,key,v,seId){
   v=Math.max(0,Math.round(v||0));
   var l=lignesBloc(se,idx),ligne=null;
   for(var i=0;i<l.length;i++)if(l[i].playerId===pid)ligne=l[i];
@@ -18742,6 +20064,7 @@ function ecrireBloc(sq,se,idx,pid,key,v){
     if(!v)return;
     ligne=(idx===-1)?Object.assign({playerId:pid},ligneMeta(sq,pid),{stats:emptyS()})
                     :{playerId:pid,stats:emptyS()};
+    if(seId)ligne.subteamId=seId;
     l.push(ligne);
   }
   ligne.stats=normStats(ligne.stats);
@@ -19071,7 +20394,7 @@ function accesFeuille(sq,se){
     ecrire:function(pid,key,v,geste){
       var p=playerById(pid);
       pushUndoMatch((p?shortName(p):"")+" · "+(STAT_LABEL[key]||key)+" "+geste,sq,se);
-      ecrireBloc(sq,se,idx,pid,key,v);
+      ecrireBloc(sq,se,idx,pid,key,v,seDeSaisie(sq,pid));
       /* Un reste vidé disparaît : la feuille ne doit pas continuer
          d'écrire dans un bloc qui n'existe plus. */
       if(idx!==-1&&!se.sets[idx]){state.feuille.idx=idxFeuille(se,null);render()}
@@ -19443,7 +20766,9 @@ function renderCourtBar(team){
         if(!membres.length){showToast("⚠️ « "+libelle+" » n'a aucune athlète disponible");return}
         team.lineup=membres.slice();
         if(!state.sousEquipe)state.sousEquipe={};
-        state.sousEquipe[team.id]=stId;saveUI();
+        /* Ce qu'on relève maintenant, c'est elle : ses gestes lui
+           seront inscrits, remplaçantes comprises. */
+        state.sousEquipe[team.id]=[stId];saveUI();
         scheduleAutoSave();render();
       }},(sousTitre?"· ":"")+libelle+" ("+membres.length+")");
   }
@@ -19990,6 +21315,35 @@ function renderSetFeuilleModal(){
   }
   body.appendChild(h("div",{className:"muted",style:{margin:"var(--s3) 0"}},
     plural(n,"geste")+" relevé"+(n>1?"s":"")+" dans "+(b.idx===-1?"ce match":(b.reste?"ce reste":"le "+b.label.toLowerCase()))+"."));
+  /* Pour quelle sous-équipe comptent ces gestes. La saisie l'inscrit
+     d'après la sous-équipe choisie ; un set relevé sur la mauvaise — ou
+     avant la v7.27, quand l'Équipe B jouait le set 2 — se corrige ici,
+     d'un geste, sans toucher à un compteur. */
+  if(!fin&&n&&(sq.subteams||[]).length){
+    var lignesB=lignesBloc(se,b.idx);
+    var tags={};
+    lignesB.forEach(function(x){tags[(x.subteamId&&subteamById(sq,x.subteamId))?x.subteamId:""]=1});
+    var clesB=Object.keys(tags),courantB=clesB.length===1?clesB[0]:"__mix";
+    var nomCourant=courantB&&courantB!=="__mix"?(subteamById(sq,courantB)||{}).name:"";
+    var quoiB=b.idx===-1?"du match":(b.reste?"du reste":"du "+b.label.toLowerCase());
+    body.appendChild(h("div",{className:"field"},h("span",null,"🧩 Ces gestes comptent pour"),
+      h("div",{className:"se-choix",role:"group","aria-label":"Sous-équipe des gestes "+quoiB},
+        [{k:"",l:"La principale de chacune"}].concat(sq.subteams.map(function(st){return {k:st.id,l:st.name}}))
+        .map(function(o){
+          return chip({label:o.l,on:courantB===o.k,onclick:function(){
+            if(courantB===o.k)return;
+            pushUndoMatch("Sous-équipe des gestes "+quoiB,sq,se);
+            lignesB.forEach(function(x){if(o.k)x.subteamId=o.k;else delete x.subteamId});
+            viderProjections();saveNow();render();
+            showToast("🧩 Gestes "+quoiB+" : "+(o.k?"« "+o.l+" »":"la principale de chacune"),
+              {tone:"ok",action:{label:"Annuler",onclick:doUndo}});
+          }});
+        }))));
+    body.appendChild(h("div",{className:"muted",style:{marginBottom:"var(--s3)"}},
+      courantB==="__mix"?"Ce "+(b.idx===-1?"match":"set")+" mêle plusieurs sous-équipes : chaque athlète garde celle où elle a été relevée."
+        :(courantB?"Toutes ses athlètes comptent pour « "+nomCourant+" », remplaçantes comprises."
+          :"Chaque athlète compte pour sa sous-équipe principale.")));
+  }
   if(b.idx===-1)body.appendChild(h("div",{className:"hint"},
     "Ce match n'a pas été relevé set par set : ses compteurs se corrigent sur le match entier. "+
     "Pour le découper en sets, page du match → Ventilation."));
@@ -23386,8 +24740,15 @@ function renderModal(){
           {inputmode:"numeric",maxlength:"3"},cleanNum):null,
         (season&&(!p0||entry0))?h("div",{className:"muted",style:{margin:"-4px 0 10px"}},
           "Celui des tryouts, le seul que voient les sélectionneurs. Vous pouvez le laisser vide et le renseigner plus tard."):null,
-        enEquipe0?fld("jerseyNumber","Numéro de maillot","Floqué — unique dans la sous-équipe",
+        enEquipe0?fld("jerseyNumber",(season&&p0&&subteamOf(season,p0.id))
+            ?"Numéro de maillot · « "+subteamOf(season,p0.id).name+" », sa sous-équipe principale":"Numéro de maillot",
+          "Floqué — unique dans la sous-équipe",
           {inputmode:"numeric",maxlength:"3"},cleanNum):null,
+        (enEquipe0&&season&&p0&&sousEquipesDe(season,p0.id).length>1)?h("div",{className:"muted",style:{margin:"-4px 0 10px"}},
+          "Dans ses autres sous-équipes : "+sousEquipesDe(season,p0.id).slice(1).map(function(st){
+            var n=numDansSousEquipe(season,p0.id,st);
+            return "« "+st.name+" » "+(n?"#"+n:"sans numéro")+" ("+ROLES_SE[roleDans(st,p0.id)].label.toLowerCase()+")";
+          }).join(", ")+" — 🧩 Sous-équipes, ou 🔢 Numérotation → Maillot."):null,
         h("label",{className:"field"},h("span",null,"Taille de maillot"),taille),
         suivi,
         h("label",{className:"field"},h("span",null,"Notes"),notes),
@@ -23500,25 +24861,29 @@ function renderModal(){
      nom, adversaire, date, rencontre et scores, au même endroit. */
   if(T==="editresult"){state.modalType="editmatch";return MODALS.editmatch()}
 
-  /* Ajouter des athlètes à une sous-équipe : les libres d'abord ; celles
-     d'une autre sous-équipe peuvent être déplacées, et le disent. */
+  /* Ajouter des athlètes à une sous-équipe. Celles qui n'en ont aucune y
+     entrent en principales ; celles qui en ont déjà une y entrent au
+     rôle choisi — remplaçante, soutien — et gardent leur principale,
+     à moins qu'on ne fasse de celle-ci leur principale. */
   if(T==="subteam"){
     var team1=curTeam();if(!team1)return null;
     var st1=subteamById(team1,state.modalCtx||state.editingSubteamId);
     if(!st1)return null;
+    if(!state.modalDraft||state.modalDraft.type!=="subteam")state.modalDraft={type:"subteam",role:"remplacante"};
+    var dS=state.modalDraft;
     var cands=trierParNumero(team1,team1.playerIds.filter(function(pid){
       return playerById(pid)&&st1.playerIds.indexOf(pid)===-1}));
     var libres1=cands.filter(function(pid){return !subteamOf(team1,pid)});
     var ailleurs1=cands.filter(function(pid){return subteamOf(team1,pid)});
     var itemsL=libres1.map(function(pid){return {id:pid,label:libelleAthlete(team1,pid)}});
-    var itemsA=ailleurs1.map(function(pid){return {id:pid,label:libelleAthlete(team1,pid)+" ↪ "+subteamOf(team1,pid).name}});
+    var itemsA=ailleurs1.map(function(pid){return {id:pid,label:libelleAthlete(team1,pid)+" · "+subteamOf(team1,pid).name}});
     var btnsS=[cancel,h("button",{id:"modalOk",className:"btn btn-save full",onclick:function(){
       var choisis=state.modalSel.filter(function(pid){return team1.playerIds.indexOf(pid)!==-1});
       if(!choisis.length){showToast("⚠️ Choisissez au moins une athlète");return}
       pushUndoSquad("Athlètes ajoutées à « "+st1.name+" »",team1);
-      var n=ajouterASousEquipe(team1,st1,choisis);
+      var n=ajouterASousEquipe(team1,st1,choisis,dS.role);
       logAct("roster",plural(n,"athlète")+" ajoutée(s) à « "+st1.name+" »",{teamId:team1.teamId,seasonId:team1.seasonId});
-      closeModal();saveNow();
+      state.modalDraft=null;closeModal();saveNow();
       showToast("✅ "+plural(n,"athlète")+" ajoutée(s) à « "+st1.name+" »",{tone:"ok",action:{label:"Annuler",onclick:doUndo}});
     }},"Ajouter")];
     if(!cands.length)return modalShell("Ajouter à « "+st1.name+" »",
@@ -23527,11 +24892,21 @@ function renderModal(){
     return modalShell("Ajouter à « "+st1.name+" »",
       h("div",null,
         h("div",{className:"muted",style:{marginBottom:"8px"}},
-          "Seules les athlètes de l'équipe sont proposées. Une athlète n'appartient qu'à une sous-équipe."),
+          "Seules les athlètes de l'équipe sont proposées. Une athlète peut être dans plusieurs sous-équipes, "+
+          "mais n'en a qu'une principale."),
         selCount(),
-        itemsL.length?h("div",{className:"section-title"},"Sans sous-équipe"):null,
+        itemsL.length?h("div",{className:"section-title"},"Sans sous-équipe — elles y entrent en principales"):null,
         itemsL.length?toggleGrid(itemsL,function(it){return state.modalSel.indexOf(it.id)!==-1},function(it){toggleSel(it.id)}):null,
-        itemsA.length?h("div",{className:"section-title"},"Déjà dans une autre — les ajouter les déplace"):null,
+        itemsA.length?h("div",{className:"section-title"},"Dans une autre sous-équipe"):null,
+        itemsA.length?h("div",{className:"field"},h("span",null,"Leur rôle dans « "+st1.name+" »"),
+          segmented({label:"Rôle dans "+st1.name,value:dS.role,
+            options:[{k:"remplacante",l:ROLES_SE.remplacante.choix},{k:"soutien",l:ROLES_SE.soutien.choix},
+              {k:"principale",l:"Princi­pale ici"}],
+            onpick:function(v){dS.role=v;render()}})):null,
+        itemsA.length?h("div",{className:"muted",style:{marginBottom:"6px"}},
+          dS.role==="principale"
+            ?"« "+st1.name+" » devient leur principale ; elles restent remplaçantes dans l'autre, avec leur numéro."
+            :"Elles gardent leur principale, et leur numéro de maillot s'il est libre ici."):null,
         itemsA.length?toggleGrid(itemsA,function(it){return state.modalSel.indexOf(it.id)!==-1},function(it){toggleSel(it.id)}):null),
       btnsS,"440px");
   }
@@ -23542,7 +24917,9 @@ function renderModal(){
     var parts=String(state.modalCtx||"").split("|");
     var st2=subteamById(team2,parts[0]);if(!st2)return null;
     var lu2=null;st2.lineups.forEach(function(l){if(l.id===parts[1])lu2=l});
-    var itemsLu=trierParNumero(team2,subteamMembers(team2,st2)).map(function(pid){return {id:pid,label:libelleAthlete(team2,pid)}});
+    var itemsLu=trierParNumero(team2,subteamMembers(team2,st2),st2).map(function(pid){
+      var r=roleDans(st2,pid);
+      return {id:pid,label:libelleAthlete(team2,pid,st2)+(r&&r!=="principale"?" · "+ROLES_SE[r].court:"")}});
     var btnsLu=[cancel,h("button",{id:"modalOk",className:"btn btn-save full",onclick:function(){
       var n=(state.modalInput||"").trim();
       if(!n){showToast("⚠️ Entrez un nom");return}
@@ -24166,6 +25543,9 @@ function render(){
   /* Tant que l'écran de garde a la main, rien d'autre ne s'affiche : un
      redimensionnement ou un minuteur ne doit pas ouvrir l'application. */
   if(gate.mode)return renderGate();
+  /* Chaque rendu relit les relevés : les projections par sous-équipe
+     d'un rendu précédent ne valent plus. */
+  viderProjections();
   saveScrollPos();
   var app=document.getElementById("app");if(!app)return;
   app.innerHTML="";
@@ -24188,7 +25568,8 @@ function render(){
      Sans feuille ouverte, l'équipe et la saison. */
   var feuilleI=saisieCoach?feuilleCourante(squad):null;
   if(state.tab==="input"){
-    var trI=curTeamRecord(),stI=saisieCoach?sousEquipeActive(squad):null;
+    var trI=curTeamRecord(),stI=saisieCoach?{name:nomSelectionSE(squad)}:null;
+    if(stI&&!stI.name)stI=null;
     if(feuilleI){
       var evI=eventOf(squad,feuilleI),kI=EVENT_KINDS[evI&&evI.kind]||EVENT_KINDS.league;
       var multiI=!!evI&&kindIsMulti(evI.kind);

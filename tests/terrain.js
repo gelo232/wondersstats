@@ -233,7 +233,9 @@ const ERRORS=[];let PASS=0;
       var sq=curSquad(),sc=evScope(sq,"training"),per=perimetreSE(sq);
       var equipe=sumStats(scopeTeamStats(sc,per)),somme=0;
       scopePlayers(sq,sc,per).forEach(function(pid){somme+=sumStats(scopeStats(sc,pid))});
-      return {equipe:equipe,somme:somme,tout:sumStats(scopeTeamStats(sc))};
+      /* Le périmètre lu est déjà borné à la sous-équipe : toute l'équipe
+         se relit à part, en brut. */
+      return {equipe:equipe,somme:somme,tout:sumStats(scopeTeamStats(mkScope("",sc.sessions,null,null,"tout",{brut:true})))};
     });
     if(r.equipe!==r.somme)throw new Error("la sous-équipe n'est pas la somme de ses athlètes : "+JSON.stringify(r));
     if(r.equipe>=r.tout)throw new Error("le total n'est pas borné : "+JSON.stringify(r));
