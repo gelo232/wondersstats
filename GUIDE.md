@@ -1136,12 +1136,15 @@ suppression — qui, quelle vue, quand — mais pas le contenu.
 
 Les athlètes ne choisissent pas leur numéro : vous le leur attribuez
 (`👥 Athlètes → 🔢 Numérotation → 👕 Maillot`). Ce **numéro de maillot** n'est
-pas celui de la sélection : il est unique dans la sous-équipe — l'Équipe A et
-l'Équipe B peuvent avoir chacune leur 7 —, quand le numéro de sélection reste
-unique dans toute l'équipe, parce que c'est le seul que voient les sélectionneurs.
-`Reprendre (N)` donne le numéro de sélection comme numéro de maillot à celles qui
-n'en ont pas, sans créer de doublon. Le maillot se fait ensuite pour chacune, à ce
-numéro et à sa taille.
+pas celui de la sélection : il est rattaché à la **sous-équipe** et n'y est porté
+qu'une fois — l'Équipe A et l'Équipe B peuvent avoir chacune leur 7 —, quand le
+numéro de sélection reste unique dans toute l'équipe, parce que c'est le seul que
+voient les sélectionneurs. Une athlète de deux sous-équipes porte un numéro dans
+chacune : la liste range chaque sous-équipe avec toutes ses athlètes, remplaçantes
+et soutiens compris. `Reprendre (N)` donne à celles qui n'en ont pas le numéro de
+leur principale, sinon leur numéro de sélection, sans créer de doublon. Le maillot
+se fait ensuite pour chacune, au numéro de sa **sous-équipe principale** et à sa
+taille.
 
 1. **Les tailles** : `🗓️ Saison → 👕 Maillots → ① Tailles`. Une ligne par
    athlète, une taille par ligne. Elles restent sur la fiche, d'une saison à
@@ -1173,8 +1176,26 @@ attaque se calculent seules.
 ### Par sous-équipe, et de la place
 
 Toute la saison se lit **par sous-équipe** : la rangée `🧩 Toute l'équipe · Équipe
-A · Équipe B` paraît dans chaque partie dès que l'équipe en a. Le choix suit d'un
+A · Équipe B · ＋ Combiner` paraît dans chaque partie dès que l'équipe en a. Un
+toucher en choisit une ; `＋ Combiner` en lit plusieurs ensemble. Le choix suit d'un
 écran à l'autre, et jusque dans la saisie, où il met ses athlètes sur le terrain.
+
+**Une remplaçante, ses deux sous-équipes.** Jade joue dans l'Équipe B, et dépanne
+l'Équipe A : `👥 Athlètes → 🧩 Sous-équipes`, carte de l'Équipe A, `+ Ajouter des
+athlètes`, rôle `Remplaçante`, Jade. Elle garde l'Équipe B comme principale, et son
+numéro si personne ne le porte en A — sinon touchez-la dans la carte de l'Équipe A
+pour lui en donner un. Pendant le match, touchez `Équipe A` dans la rangée
+« Groupes » de la feuille : Jade est sur le terrain avec l'Équipe A, à son numéro
+d'Équipe A, et ce que vous relevez pour elle compte pour l'Équipe A. Au set suivant,
+`Équipe B` : ce qu'elle fait compte pour l'Équipe B.
+
+Lue ensuite par sous-équipe, chaque équipe n'a que **ses** gestes : l'Équipe A voit
+les réceptions de Jade du set 1, l'Équipe B celles du set 2, et chacune ses sets et
+ses points : la page du match, lue par l'Équipe B, dit `Sets 0–1` (le `match 2–1` en
+légende) et nomme les sets de l'autre, `joué par Équipe A`. Un set relevé sous la
+mauvaise sous-équipe — on a oublié de toucher
+`Équipe B` — se corrige d'un geste : touchez le set dans la bande des sets, puis
+`🧩 Ces gestes comptent pour`.
 
 Pendant une saisie de statistiques, deux familles de gestes entières tiennent déjà
 sur un téléphone de 375 × 667. `▾ Replier` (au bout de la barre d'onglets ou de la
@@ -1217,6 +1238,17 @@ part des statistiques étant à 50 % par défaut. Notes, avis et statuts ne boug
 
 **Sauvegardez.** `⚙️ Réglages → 🗓️ Saisons → 📤 Sauvegarde` avant chaque séance de
 sélection. Les données vivent dans le navigateur ; la phrase de passe ne se retrouve pas.
+
+**Mieux : laissez la sauvegarde se faire seule.** `⚙️ Réglages → 💾 Données →
+☁️ Sauvegarde sur mon serveur → Configurer` : téléchargez le fichier serveur, déposez-le
+sur votre hébergement OVHcloud (par exemple dans `www/wonderstats/`, depuis l'espace
+client → Hébergements → FTP-SSH, ou avec FileZilla), collez son adresse, `🔌 Tester`,
+`Enregistrer`. Ensuite, chaque changement part tout seul, chiffré, une minute après —
+et tout de suite quand vous quittez l'application. L'iPad du bord de terrain et le
+téléphone partagent le même serveur : donnez au second la même adresse et la même clé
+(`📋`). Si l'un a déposé pendant que l'autre travaillait, l'application ne l'écrase
+pas : elle vous demande laquelle garder, et le serveur garde de toute façon ses trente
+versions précédentes (`🕘 Versions`).
 
 ---
 

@@ -860,22 +860,50 @@ const ERRORS=[];let PASS=0;
     const n=await page.evaluate(()=>curSquad().subteams[0].playerIds.length);
     if(n!==3)throw new Error("après le second ajout : "+n);
   });
-  await step("une athlète n'appartient qu'à une sous-équipe",async()=>{
+  await step("une athlète peut être dans plusieurs sous-équipes, mais n'en a qu'une principale",async()=>{
     await page.locator("button").filter({hasText:"+ Nouvelle sous-équipe"}).first().click();
     await nomPrompt("Équipe B");
     const r=await page.evaluate(()=>{
       var sq=curSquad(),A=sq.subteams[0],B=sq.subteams[1],pid=A.playerIds[0];
+      /* Tout ce qui suit s'annule d'un geste à la fin. */
+      pushUndoSquad("essai",sq);
       A.lineups.push({id:uid(),name:"Test",playerIds:[pid]});
+      /* Elle a déjà sa principale : elle entre dans B en remplaçante, et
+         reste principale — et dans son line-up — en A. */
       ajouterASousEquipe(sq,B,[pid]);
       var dans=sq.subteams.filter(function(st){return st.playerIds.indexOf(pid)!==-1}).length;
-      /* Une base d'avant, où une athlète figurait dans deux sous-équipes. */
-      A.playerIds.push(pid);normSubteams(sq);
-      var apres=sq.subteams.filter(function(st){return st.playerIds.indexOf(pid)!==-1}).length;
-      A.lineups=[];saveNow();render();
-      return {dans:dans,luA:A.lineups.length,apres:apres};
+      var out={dans:dans,roleA:roleDans(A,pid),roleB:roleDans(B,pid),princ:subteamOf(sq,pid)===A,
+        luA:A.lineups[0].playerIds.indexOf(pid)!==-1};
+      /* Soutien, puis principale en B : A la garde en remplaçante. */
+      changerRoleSE(sq,B,pid,"soutien");out.soutien=roleDans(B,pid);
+      changerRoleSE(sq,B,pid,"principale");
+      out.apresA=roleDans(A,pid);out.apresB=roleDans(B,pid);
+      out.principales=sq.subteams.filter(function(st){return roleDans(st,pid)==="principale"}).length;
+      /* Sa seule sous-équipe ne peut pas cesser d'être sa principale. */
+      var seule=A.playerIds.filter(function(x){return x!==pid&&B.playerIds.indexOf(x)===-1})[0];
+      out.refus=seule?changerRoleSE(sq,A,seule,"remplacante"):false;
+      out.refusRole=seule?roleDans(A,seule):"";
+      /* Une base d'avant, où une athlète figurait deux fois sans rôle :
+         la seconde la garde en remplaçante, sans la perdre. */
+      delete A.roles[pid];delete B.roles[pid];normSubteams(sq);
+      out.normA=roleDans(A,pid);out.normB=roleDans(B,pid);
+      /* Retirer de sa principale : l'autre le devient. */
+      retirerDeSousEquipe(A,pid,sq);
+      out.retire=roleDans(B,pid);
+      doUndo();saveNow();render();
+      sq=curSquad();
+      out.rendu=sq.subteams[0].playerIds.length+"/"+sq.subteams[1].playerIds.length+"/"+sq.subteams[0].lineups.length;
+      return out;
     });
-    if(r.dans!==1)throw new Error("après déplacement, l'athlète est dans "+r.dans+" sous-équipes");
-    if(r.apres!==1)throw new Error("la normalisation laisse une athlète dans "+r.apres+" sous-équipes");
+    if(r.dans!==2)throw new Error("l'athlète est dans "+r.dans+" sous-équipes, deux attendues");
+    if(r.roleA!=="principale"||r.roleB!=="remplacante"||!r.princ)throw new Error("rôles : "+JSON.stringify(r));
+    if(!r.luA)throw new Error("entrer ailleurs l'a sortie de son line-up");
+    if(r.soutien!=="soutien")throw new Error("soutien : "+r.soutien);
+    if(r.apresA!=="remplacante"||r.apresB!=="principale"||r.principales!==1)throw new Error("changer de principale : "+JSON.stringify(r));
+    if(r.refus!==false||r.refusRole!=="principale")throw new Error("sa seule sous-équipe a cessé d'être sa principale");
+    if(r.normA!=="principale"||r.normB!=="remplacante")throw new Error("normalisation : "+r.normA+" / "+r.normB);
+    if(r.retire!=="principale")throw new Error("retirée de sa principale, l'autre ne l'est pas devenue : "+r.retire);
+    if(r.rendu!=="3/0/0")throw new Error("l'annulation n'a pas tout rendu : "+r.rendu);
     const dup=await page.evaluate(()=>{
       return nomSousEquipeLibre(curSquad(),"équipe a",null);
     });

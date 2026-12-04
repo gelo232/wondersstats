@@ -118,21 +118,64 @@ const ERRORS=[];let PASS=0;
     if(!/sélection 7 est déjà pris/.test(r.toast||""))throw new Error(r.toast);
     await page.evaluate(()=>closeModal());await pause();
   });
-  await step("passer dans l'autre sous-équipe sur un numéro pris le signale",async()=>{
+  await step("rejoindre une autre sous-équipe sur un numéro pris : remplaçante sans numéro, principale signalée",async()=>{
+    /* Jade porte le 7 dans l'Équipe B, Léa le 7 dans l'Équipe A. */
+    const r=await page.evaluate(()=>{
+      var sq=curSquad(),jade=DB.players.filter(p=>p.firstName==="Jade")[0].id;
+      var stA=sq.subteams[0],stB=sq.subteams[1];
+      pushUndoSquad("test",sq);
+      ajouterASousEquipe(sq,stA,[jade]);
+      return {role:roleDans(stA,jade),princ:(subteamOf(sq,jade)||{}).id,
+        numA:numDansSousEquipe(sq,jade,stA),numB:numDansSousEquipe(sq,jade,stB),d:Object.keys(doublonsMaillot(sq)).length};
+    });
+    await pause(100);
+    const t1=await page.evaluate(()=>state.toast||"");
+    if(r.role!=="remplacante"||r.princ!=="stB")throw new Error("rôle : "+JSON.stringify(r));
+    if(r.numA!==""||r.numB!=="7"||r.d!==0)throw new Error("remplaçante : "+JSON.stringify(r));
+    if(!/Sans numéro de maillot dans « Équipe A »/.test(t1))throw new Error("pas d'avertissement : "+t1);
+    const r2=await page.evaluate(()=>{
+      var sq=curSquad(),jade=DB.players.filter(p=>p.firstName==="Jade")[0].id;
+      var stA=sq.subteams[0],stB=sq.subteams[1];
+      ajouterASousEquipe(sq,stA,[jade],"principale");
+      return {princ:subteamOf(sq,jade).id,numA:numDansSousEquipe(sq,jade,stA),
+        roleB:roleDans(stB,jade),numB:numDansSousEquipe(sq,jade,stB),d:Object.keys(doublonsMaillot(sq)).length};
+    });
+    await pause(100);
+    const t2=await page.evaluate(()=>state.toast||"");
+    /* Principale en A, elle y apporte son 7 — déjà celui de Léa : signalé,
+       pas refusé. L'Équipe B la garde en remplaçante, avec son 7. */
+    if(r2.princ!=="stA"||r2.numA!=="7"||r2.roleB!=="remplacante"||r2.numB!=="7")throw new Error("principale : "+JSON.stringify(r2));
+    if(r2.d!==2)throw new Error("doublons="+r2.d);
+    if(!/Maillot en double dans « Équipe A »/.test(t2))throw new Error("pas d'avertissement : "+t2);
+    await page.evaluate(()=>doUndo());await pause();
+    const n=await page.evaluate(()=>{var sq=curSquad(),jade=DB.players.filter(p=>p.firstName==="Jade")[0].id;
+      return Object.keys(doublonsMaillot(sq)).length+"/"+sq.subteams[0].playerIds.indexOf(jade)+"/"+(subteamOf(sq,jade)||{}).id});
+    if(n!=="0/-1/stB")throw new Error("l'annulation n'a pas rendu Jade à l'Équipe B : "+n);
+  });
+  await step("un numéro par sous-équipe : la remplaçante porte le sien, et l'écran le montre où on la lit",async()=>{
     const r=await page.evaluate(()=>{
       var sq=curSquad(),jade=DB.players.filter(p=>p.firstName==="Jade")[0].id;
       var stA=sq.subteams[0];
       pushUndoSquad("test",sq);
-      ajouterASousEquipe(sq,stA,[jade]);
-      return Object.keys(doublonsMaillot(sq)).length;
+      ajouterASousEquipe(sq,stA,[jade],"soutien");
+      var out={role:roleDans(stA,jade)};
+      assignerMaillot(sq,jade,"21",null,stA);
+      out.numA=numDansSousEquipe(sq,jade,stA);out.numB=numDansSousEquipe(sq,jade,sq.subteams[1]);
+      out.fiche=rosterEntry(sq,jade).jerseyNumber;
+      choisirSousEquipe(sq,"stA");out.luA=libNum(sq,jade);
+      choisirSousEquipe(sq,"stB");out.luB=libNum(sq,jade);
+      choisirSousEquipe(sq,null);out.tout=libNum(sq,jade);
+      /* Le 21 est pris dans A : un autre membre de A ne peut l'avoir sans échange. */
+      var lea=DB.players.filter(p=>p.firstName==="Léa")[0].id;
+      out.porteur=(porteurMaillot(sq,"21",lea,"stA")||{}).playerId===jade;
+      out.libreB=!porteurMaillot(sq,"21",null,"stB");
+      return out;
     });
-    await pause(100);
-    const toast=await page.evaluate(()=>state.toast||"");
-    if(r!==2)throw new Error("doublons="+r);
-    if(!/Maillot en double dans « Équipe A »/.test(toast))throw new Error("pas d'avertissement : "+toast);
     await page.evaluate(()=>doUndo());await pause();
-    const n=await page.evaluate(()=>Object.keys(doublonsMaillot(curSquad())).length);
-    if(n)throw new Error("l'annulation n'a pas rendu Jade à l'Équipe B");
+    if(r.role!=="soutien")throw new Error("rôle : "+r.role);
+    if(r.numA!=="21"||r.numB!=="7"||r.fiche!=="7")throw new Error("numéros : "+JSON.stringify(r));
+    if(r.luA!=="21"||r.luB!=="7"||r.tout!=="7")throw new Error("affichage : "+JSON.stringify(r));
+    if(!r.porteur||!r.libreB)throw new Error("unicité par sous-équipe : "+JSON.stringify(r));
   });
 
   say("\n── 🔢 Numérotation → 👕 Maillot");

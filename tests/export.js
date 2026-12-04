@@ -378,15 +378,19 @@ function saison(){
   });
 
   say("\n── Les calculs : ce que l'audit a trouvé");
-  await step("les moyennes d'une sous-équipe se divisent par SES matchs, pas par ceux de toute l'équipe",async()=>{
+  await step("une sous-équipe ne lit que SES matchs : la Coupe de l'équipe B tient en un match",async()=>{
     await allerCoupe("stB");await famille("Réception");
-    await page.locator(".st-ctrl .seg button").filter({hasText:"/ match"}).click();await pause();
-    let l=await lignesTab();
-    /* 8 réceptions en jeu en UN match : 8,0 — et non 4,0, divisé par les deux matchs de l'équipe. */
-    if(l[0].nom!=="Équipe B"||l[0].c[0]!=="8.0")throw new Error("par match : "+l[0].nom+" "+l[0].c.join("|"));
+    const j=await page.evaluate(()=>{var sq=curSquad(),sc=evScope(sq,"tournaments");
+      return {lues:sc.lues.length,toutes:sc.sessions.length,jeu:jeuDuPerimetre(sc,null)}});
+    /* B n'a joué que le M1 : le M2 n'est pas le sien. */
+    if(j.lues!==1||j.toutes!==2||j.jeu.matchs!==1||j.jeu.sets!==2)throw new Error(JSON.stringify(j));
+    /* « / match » ne dirait rien de plus que le total sur un seul match. */
+    if(await page.locator(".st-ctrl .seg button").filter({hasText:"/ match"}).count())
+      throw new Error("« / match » proposé pour un seul match");
     await page.locator(".st-ctrl .seg button").filter({hasText:"/ set"}).click();await pause();
-    l=await lignesTab();
-    if(l[0].c[0]!=="4.0")throw new Error("par set : "+l[0].c.join("|")+" (8 en deux sets)");
+    const l=await lignesTab();
+    /* 8 réceptions en jeu en deux sets : 4,0. */
+    if(l[0].nom!=="Équipe B"||l[0].c[0]!=="4.0")throw new Error("par set : "+l[0].nom+" "+l[0].c.join("|"));
     /* Une athlète et son équipe à elle seule disent le même chiffre. */
     if(l[1].c[0]!=="4.0"||!/Jade/.test(l[1].nom))throw new Error("Jade : "+l[1].c.join("|"));
     await page.locator(".st-ctrl .seg button").filter({hasText:"Total"}).click();await pause();

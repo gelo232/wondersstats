@@ -89,6 +89,15 @@ const ERRORS=[];let PASS=0;
     ["lineup",      ()=>{state.tab="input";const t=curTeam();
       if(!t.subteams.length)t.subteams.push({id:uid(),name:"Vide",playerIds:[],lineups:[]});
       ouvrirLineup(t.subteams[0],null)}],
+    /* v7.27 : une athlète dans une sous-équipe — rôle, numéro, retrait. */
+    ["membrese",    ()=>{state.tab="players";state.playersPane="subteams";const t=curTeam();
+      if(!t.subteams.length)t.subteams.push({id:uid(),name:"Vide",playerIds:[],lineups:[]});
+      const st=t.subteams[0],pid=t.playerIds[0];
+      if(st.playerIds.indexOf(pid)===-1)ajouterASousEquipe(t,st,[pid]);
+      ouvrirMembreSE(st,pid)}],
+    /* v7.27 : la sauvegarde sur votre serveur, et ses versions. */
+    ["srvconfig",   ()=>{state.modalDraft=null;openModal("srvconfig")}],
+    ["srvversions", ()=>{state.modalDraft=null;openModal("srvversions")}],
     ["editview",    ()=>{state.tab="selection";state.editViewId=null;state.modalSel=[];openModal("editview")}],
     ["applyreco",   ()=>{state.tab="summary";openModal("applyreco")}],
     ["newcampaign", ()=>openModal("newcampaign")],
