@@ -16,7 +16,7 @@ server/         relais de synchronisation optionnel (deux implémentations),
 AUDIT.md        audit du workflow, modèle de données, suivi des corrections
 ROLES.md        profils, matrice des accès, contrat de relais
 GUIDE.md        guide d'utilisation — une sélection, puis une demi-saison
-tests/          suite de non-régression Playwright — quarante-deux suites
+tests/          suite de non-régression Playwright — quarante-trois suites
 ```
 
 ---
@@ -342,6 +342,42 @@ geste — son score seul — compte pour toutes : on ne sait pas qui l'a joué. 
 tableau de bord, qui ne montre pas la rangée `🧩`, dit toujours toute l'équipe. Une
 équipe sans sous-équipe ne voit pas la rangée.
 
+### Par line-up
+
+Un **line-up** est un groupe nommé d'une sous-équipe (`👥 Athlètes → 🧩 Sous-équipes`,
+ou `+ Line-up` dans la rangée « Groupes » de la feuille) — `Six de départ`, `Rotation
+jeune`. Le toucher dans la feuille le met sur le terrain.
+
+**Le geste appartient au terrain où il a été relevé.** Chaque geste retient qui était
+sur le terrain à ce moment : le line-up dont la puce est allumée, ou la composition
+faite à la main dans le panneau `🏐 6/8` (une remplaçante entrée, une libéro sortie).
+Une athlète a donc, dans un set, une ligne par terrain ; la feuille montre toujours son
+set entier, et `−` défait le dernier geste, quel que soit le line-up qui l'avait reçu.
+Rien ne s'inscrit sur `Toutes` — la grille entière n'est pas un line-up —, ni avant la
+v7.28 : ces gestes se lisent **sans line-up**, jamais attribués après coup.
+
+**Lire.** À chaque niveau — partie, rencontre, match, set, Récap global, `📊` de la
+feuille —, `🏐 Line-ups`, à côté de `📊 Tableau` et `📈 Évolution`, compare les line-ups
+du périmètre dans le même tableau que les athlètes : chaque ligne est un line-up,
+l'équipe en tête, `Sans line-up` en dernier. Mêmes éléments (`Tout`, `Attaque`…),
+mêmes valeurs : `/ match` et `/ set` divisent par ce que **ce line-up** a joué — un
+line-up de deux sets se compare à un line-up de six. Une composition sans nom se lit
+par ses numéros (`#3 #4 #5 #7 #11 #12`) et prend le nom du line-up qu'on crée ensuite
+avec ces athlètes. `📤 Exporter` propose **Par line-up**.
+
+**Choisir.** Toucher un line-up le choisit : tout ce qu'on lit ensuite — chiffres-clés,
+tableau des athlètes, fiches, évolution, Récap, export — ne compte que **ses** gestes,
+et la puce `🏐 Line-up : Rotation jeune ✕` le dit en tête de chaque écran de lecture ;
+`✕` l'ôte. Il se combine avec la sous-équipe choisie.
+
+**Pas de score par line-up.** Un set se partage entre deux line-ups dès le premier
+changement : lui prêter ses points, le set ou la victoire serait affirmer ce qu'on ne
+sait pas. Lu par line-up, un périmètre dit ce qu'il a joué (`Matchs`, `Sets` où il a
+un geste), ses points et fautes directs, et ses efficacités ; la page d'un match nomme
+les sets qu'il n'a pas joués (`joué par Six de départ`) ; le Récap, partie par partie,
+dit `Joués · Sets · Gestes` au lieu du bilan. Le tableau de bord dit toujours toute
+l'équipe.
+
 ### Les barres du bas se replient
 
 Pendant une saisie, ou devant une longue liste, la barre d'onglets et les barres
@@ -617,6 +653,7 @@ pose deux questions.
 | **Le détail par match** (par séance) | Une ligne par athlète **et par match**, l'équipe en tête de chacun, avec sa date, l'adversaire et le score — la forme qu'attend un tableau croisé |
 | **Le détail par set** | La même chose, set par set, avec le score du set |
 | **L'évolution** | La matrice de l'indicateur lu, étape par étape, et sa tendance |
+| **Par line-up** | Une ligne par line-up du périmètre — l'élément et les valeurs de l'écran, l'équipe en tête, « Sans line-up » en dernier (voir [Par line-up](#par-line-up)) |
 
 | Sous quelle forme | Ce qui en sort |
 |---|---|
@@ -1409,6 +1446,25 @@ des mouvements sont retenus sur l'appareil. `Espace` lance ou arrête la lecture
 ---
 
 ## Notes de version
+
+### v7.28 — les statistiques par line-up
+
+Une suite de plus, `tests/lineups.js` — vingt contrôles, dont **quinze en échec sur la
+v7.27** ; les cinq autres sont des invariants qui doivent tenir (le total du match,
+l'annulation, le rechargement, la ventilation).
+
+- **Chaque geste retient le terrain où il a été relevé** : le line-up dont la puce est
+  allumée dans la rangée « Groupes », ou la composition faite à la main. Une athlète a
+  une ligne par terrain dans un set ; la feuille montre son set entier ; `−` défait le
+  dernier geste où qu'il soit ; le total du match ne bouge pas d'un compteur. Ce qui
+  est relevé sur `Toutes`, ou l'a été avant, reste « sans line-up ».
+- **`🏐 Line-ups`**, à côté de `📊 Tableau` et `📈 Évolution`, partout où l'on lit des
+  statistiques : une ligne par line-up, mêmes éléments, mêmes valeurs — `/ set` divisé
+  par les sets de chaque line-up —, l'équipe en tête, « Sans line-up » en dernier ;
+  `📤 Exporter → Par line-up`.
+- **Toucher un line-up le choisit** pour toute la lecture — chiffres-clés, athlètes,
+  fiches, évolution, Récap, export —, sous la puce `🏐 Line-up : … ✕`. Pas de score par
+  line-up : un set se partage dès le premier changement.
 
 ### v7.27 — plusieurs sous-équipes par athlète, un numéro par sous-équipe, et la sauvegarde sur votre serveur
 

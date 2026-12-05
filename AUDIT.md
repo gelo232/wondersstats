@@ -1320,3 +1320,45 @@ partie, et s'annule.
 vingt-quatrième est l'invariant qui doit tenir : après six déplacements et une nature
 changée, la saison compte le même total de gestes et le récap concorde. `recap.js`,
 `lecture.js` et `saison-complete.js` suivent la nouvelle forme du Récap.
+
+
+## v7.28 — les statistiques par line-up : ce que le modèle devait apprendre
+
+### Ce qui manquait
+
+Les line-ups existaient depuis la v7.27 — des groupes nommés d'une sous-équipe, qu'on
+met sur le terrain d'un toucher —, mais aucun geste ne retenait sous quel line-up il
+avait été relevé. Une ligne de relevé ne disait que l'athlète, le set et la
+sous-équipe. Lire « par line-up » ne pouvait donc être qu'un filtre d'athlètes — les
+gestes de ses six joueuses, y compris ceux faits avec un autre line-up —, ce qui ne
+répond pas à la question d'un entraîneur : *avec qui sur le terrain l'équipe
+joue-t-elle le mieux ?*
+
+### Ce qui a été fait
+
+- **Le terrain s'inscrit à la saisie.** Chaque match tient ses terrains — `{id, pids,
+  lu}`, les athlètes sur la grille et le line-up nommé qu'elles formaient —, et chaque
+  ligne d'un set porte le sien. Une athlète a ainsi **une ligne par terrain** dans un
+  set : c'était le seul invariant à défaire (« une ligne par athlète et par set »), et
+  il ne l'était que dans six fonctions, qui lisent désormais la somme de ses lignes
+  (`lireBloc`, `statsBloc`, `statsOfSessionSet`, la ventilation) ou écrivent l'écart
+  (`poserCompteur`, pour la feuille et la ventilation). Tout ce qui additionnait déjà
+  les lignes — totaux, projections, exports — n'a pas bougé.
+- **Rien n'est deviné.** `Toutes` n'inscrit rien : la grille entière n'est pas un
+  line-up. Un relevé d'avant reste « sans line-up ». Une composition sans nom garde ses
+  athlètes et prend le nom d'un line-up créé plus tard avec exactement elles.
+- **La lecture passe par la projection** déjà écrite pour les sous-équipes
+  (`projeterSession`) : un line-up choisi ne garde que les lignes de son terrain, et
+  chaque écran de lecture — chiffres-clés, tableau, fiches, évolution, Récap, export —
+  le suit sans code propre. Les calculs qui écrivent (objectifs, historique) ne lisent
+  pas les projections : un line-up choisi ne déplace aucun objectif.
+- **Pas de score par line-up.** Un set se partage dès le premier changement ; lui
+  prêter ses points, le set ou la victoire serait affirmer ce qu'on ne sait pas. Les
+  chiffres-clés d'un line-up disent ce qu'il a joué, ses points et fautes directs, ses
+  efficacités ; `/ match` et `/ set` divisent par ce que **ce** line-up a joué.
+
+### Vérification
+
+`tests/lineups.js` — vingt contrôles, quinze en échec sur la v7.27 ; les cinq autres
+sont des invariants qui doivent tenir sur l'une comme sur l'autre (le total du match
+égal à la somme de ses lignes, l'annulation, le rechargement, la ventilation).

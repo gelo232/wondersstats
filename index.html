@@ -1549,7 +1549,7 @@ button.se-membre{cursor:pointer}
    sélectionneur · soumissions). Toute référence à une joueuse passe
    par un identifiant stable (playerId), jamais par un index.
    ══════════════════════════════════════════════════════════════ */
-var APP_VERSION = "7.27.0";
+var APP_VERSION = "7.28.0";
 
 /* ─── Constantes métier ─────────────────────────────────────── */
 var POSITIONS=[{key:"ALL",label:"Toutes"},{key:"NONE",label:"—"},{key:"S",label:"S"},{key:"OH",label:"OH"},{key:"OPP",label:"OPP"},{key:"MB",label:"MB"},{key:"L",label:"L"}];
@@ -4976,11 +4976,26 @@ function attachOrphanSessions(sq){
   });
 }
 
-/* La sous-équipe d'une ligne de relevé voyage avec elle : le littéral
-   de normalizeSquad détruit toute clé qu'il ne nomme pas. */
+/* La sous-équipe d'une ligne de relevé voyage avec elle, et le terrain
+   sur lequel elle a été relevée (v7.28) : le littéral de normalizeSquad
+   détruit toute clé qu'il ne nomme pas. */
 function avecSousEquipe(dest,src){
   if(src&&typeof src.subteamId==="string"&&src.subteamId)dest.subteamId=src.subteamId;
+  if(src&&typeof src.terrain==="string"&&src.terrain)dest.terrain=src.terrain;
   return dest;
+}
+/* Les terrains d'un match : qui était sur le terrain quand on a relevé,
+   et le line-up nommé qu'il formait. Un terrain sans athlète, ou sans
+   identifiant, ne dirait rien. */
+function normTerrains(l){
+  var vus={};
+  return (Array.isArray(l)?l:[]).filter(function(t){
+    if(!t||typeof t.id!=="string"||!t.id||vus[t.id]||!Array.isArray(t.pids)||!t.pids.length)return false;
+    vus[t.id]=1;return true;
+  }).map(function(t){
+    return {id:t.id,pids:t.pids.filter(function(x){return typeof x==="string"&&x}).slice().sort(),
+            lu:typeof t.lu==="string"?t.lu:""};
+  });
 }
 function normalizeSquad(sq,knownPlayers){
   sq=Object.assign(mkSquad(),sq);
@@ -5040,6 +5055,7 @@ function normalizeSquad(sq,knownPlayers){
           us:0,them:0,reconciled:!!(s&&s.reconciled)};
       }),
       splitAt:se.splitAt||null,
+      terrains:normTerrains(se.terrains),
       /* Un match en cours de relevé sur la feuille : il compte déjà
          partout, mais son issue n'entre pas au bilan tant qu'il n'est
          pas terminé — un set à 12–10 n'est pas une victoire. */
@@ -6079,9 +6095,11 @@ function setsOfSession(se){
 function statsOfSessionSet(se,i,pid){
   var blocs=setsOfSession(se),b=blocs[i];
   if(!b)return emptyS();
+  /* Une ligne par terrain (v7.28) : le set d'une athlète est leur somme. */
+  var out=emptyS(),vu=false;
   for(var j=0;j<b.entries.length;j++)
-    if(b.entries[j].playerId===pid)return b.entries[j].stats||emptyS();
-  return emptyS();
+    if(b.entries[j].playerId===pid){addStats(out,normStats(b.entries[j].stats));vu=true}
+  return vu?out:emptyS();
 }
 /* Somme des sets d'une session, par athlète. */
 function sumBySet(se){
@@ -6259,12 +6277,10 @@ function splitMove(se,pid,key,i,val){
     (s.entries||[]).forEach(function(x){if(x.playerId===pid)autres+=x.stats[key]||0});
   });
   var v=Math.max(0,Math.min(Math.round(val||0),tot-autres));
-  var ligne=null;
   bloc.entries=bloc.entries||[];
-  bloc.entries.forEach(function(x){if(x.playerId===pid)ligne=x});
-  if(!ligne){ligne={playerId:pid,stats:emptyS()};bloc.entries.push(ligne)}
-  ligne.stats=normStats(ligne.stats);
-  ligne.stats[key]=v;
+  /* Un set relevé sur plusieurs terrains porte plusieurs lignes d'elle :
+     on en pose le total, sans en inventer la répartition. */
+  poserCompteur(bloc.entries,pid,key,v,"",function(){return {playerId:pid,stats:emptyS()}});
   splitSyncResidual(se);
   return v;
 }
@@ -7322,6 +7338,9 @@ function mergeDB(inc){
       (se.sets||[]).forEach(function(bl){
         (bl.entries||[]).forEach(function(x){x.playerId=rp(x.playerId)});
       });
+      /* Qui était sur le terrain (v7.28) : sans quoi un line-up sans nom
+         ne se reconnaîtrait plus d'un appareil à l'autre. */
+      (se.terrains||[]).forEach(function(t){if(Array.isArray(t.pids))t.pids=t.pids.map(rp).sort()});
     });
     (sq.setMarks||[]).forEach(function(m){
       if(!m||!m.stats)return;
@@ -11096,6 +11115,129 @@ function seDeSaisie(sq,pid){
   for(var i=0;i<l.length;i++)if(roleDans(l[i],pid))return l[i].id;
   return "";
 }
+/* ── Sur quel terrain un geste a été relevé (v7.28) ────────────────
+   Pour lire les statistiques PAR LINE-UP, il faut savoir qui était sur
+   le terrain quand chaque geste a été relevé. La feuille le sait — c'est
+   la rangée « Groupes » : `Toutes`, une sous-équipe, un line-up, ou une
+   composition faite à la main dans le panneau du terrain.
+
+   Chaque match tient la liste de ses TERRAINS — {id, pids, lu} : les
+   athlètes sur le terrain, triées, et le line-up nommé qu'elles
+   formaient alors (`lu`, ou "" pour une composition sans nom). Chaque
+   ligne d'un set porte le terrain où elle a été relevée (`terrain`) :
+   une athlète a donc une ligne par terrain dans un set, et ce qu'on lit
+   d'elle dans le set est leur somme (lireBloc, statsBloc).
+
+   Rien ne s'inscrit sur `Toutes` — la grille entière n'est pas un
+   line-up —, ni avant la v7.28 : ces gestes se lisent « Sans line-up »,
+   et ne sont jamais attribués après coup à un line-up qu'on devinerait. */
+function tousLineups(sq){
+  var out=[];
+  ((sq&&sq.subteams)||[]).forEach(function(st){
+    (st.lineups||[]).forEach(function(lu){out.push({lu:lu,st:st})});
+  });
+  return out;
+}
+function lineupParId(sq,id){
+  var l=tousLineups(sq);
+  for(var i=0;i<l.length;i++)if(l[i].lu.id===id)return l[i];
+  return null;
+}
+function memesIds(a,b){
+  if(!a||!b||a.length!==b.length)return false;
+  var s=a.slice().sort(),t=b.slice().sort();
+  for(var i=0;i<s.length;i++)if(s[i]!==t[i])return false;
+  return true;
+}
+/* Le terrain où s'écrit le prochain geste, créé dans le match s'il n'y
+   est pas encore ; "" quand toute l'équipe est sur la grille. Le line-up
+   nommé est celui dont la puce est allumée dans la rangée « Groupes » :
+   ses athlètes disponibles, exactement — d'abord dans la sous-équipe
+   qu'on relève. */
+function terrainDeSaisie(sq,se){
+  if(!sq||!se)return "";
+  var pids=(sq.lineup||[]).filter(function(pid){return !!playerById(pid)}).slice().sort();
+  if(!pids.length)return "";
+  var actives=sousEquipesActives(sq),lu="";
+  tousLineups(sq).slice().sort(function(a,b){
+    return (actives.indexOf(a.st)===-1?1:0)-(actives.indexOf(b.st)===-1?1:0);
+  }).forEach(function(x){
+    if(!lu&&memesIds(idsDispoSaisie(sq,x.lu.playerIds),pids))lu=x.lu.id;
+  });
+  if(!Array.isArray(se.terrains))se.terrains=[];
+  for(var i=0;i<se.terrains.length;i++){
+    var t=se.terrains[i];
+    if(t.lu===lu&&memesIds(t.pids,pids))return t.id;
+  }
+  var id="t"+(se.terrains.length+1);
+  while(se.terrains.some(function(t){return t.id===id}))id+="b";
+  se.terrains.push({id:id,pids:pids,lu:lu});
+  return id;
+}
+/* Le GROUPE de lecture d'un terrain : {cle, label, sous, pids}.
+     · un line-up nommé — celui qu'il formait à la saisie, ou, pour une
+       composition sans nom, le line-up qu'on a créé depuis avec
+       exactement ces athlètes : la clé est le line-up, ses gestes se
+       lisent ensemble d'un match à l'autre, même si on l'a retouché ;
+     · sinon la composition elle-même, nommée par ses numéros — ou « Équipe A
+       · toutes » quand c'est une sous-équipe entière.
+   null : pas de terrain (Toutes, ou avant la v7.28). Mémorisé pendant
+   un rendu ; le cache tombe avec celui des projections. */
+var GROUPE_CACHE=null;
+function groupeTerrain(sq,se,tid){
+  if(!tid||!se)return null;
+  var src=se._src||se;
+  if(!GROUPE_CACHE||GROUPE_CACHE.sq!==sq)GROUPE_CACHE={sq:sq,m:{}};
+  var cle=src.id+"|"+tid;
+  if(cle in GROUPE_CACHE.m)return GROUPE_CACHE.m[cle];
+  var t=null;(src.terrains||[]).forEach(function(x){if(x.id===tid)t=x});
+  var g=t?groupeDeComposition(sq,t.pids,t.lu):null;
+  GROUPE_CACHE.m[cle]=g;
+  return g;
+}
+function groupeDeComposition(sq,pids,luId){
+  var nomme=luId?lineupParId(sq,luId):null;
+  if(!nomme)tousLineups(sq).forEach(function(x){if(!nomme&&memesIds(x.lu.playerIds,pids))nomme=x});
+  if(nomme)return {cle:"lu:"+nomme.lu.id,label:nomme.lu.name,sous:nomme.st.name,pids:nomme.lu.playerIds.slice()};
+  var st=null;((sq&&sq.subteams)||[]).forEach(function(x){if(!st&&memesIds(subteamMembers(sq,x),pids))st=x});
+  /* Nommée par ses numéros, dans l'ordre des numéros : « #3 #4 #5 #7 #11 #12 »
+     se relit d'un coup d'œil, l'ordre des identifiants non. */
+  var noms=pids.map(function(pid){
+    var n=libNum(sq,pid),p=playerById(pid);
+    return {t:n?"#"+n:(p?shortName(p):"?"),k:n?parseInt(n,10):999};
+  }).sort(function(a,b){return a.k-b.k||a.t.localeCompare(b.t,"fr")});
+  return {cle:"c:"+pids.slice().sort().join(","),pids:pids.slice(),
+    label:st?st.name+" · toutes":noms.map(function(x){return x.t}).join(" "),
+    sous:st?"sous-équipe entière":"composition sans nom"};
+}
+/* Le groupe d'une clé de lecture — pour la nommer là où on la lit. */
+function groupeLu(sq,cle){
+  if(!cle)return null;
+  if(cle===SANS_LINEUP)return {cle:cle,label:"sans line-up",sous:""};
+  if(cle.indexOf("lu:")===0){
+    var x=lineupParId(sq,cle.slice(3));
+    return x?{cle:cle,label:x.lu.name,sous:x.st.name,pids:x.lu.playerIds.slice()}:null;
+  }
+  if(cle.indexOf("c:")===0){
+    var g=groupeDeComposition(sq,cle.slice(2).split(","),"");
+    g.cle=cle;return g;
+  }
+  return null;
+}
+/* Le line-up lu, pour cette équipe-saison : une clé de groupe, ou null.
+   SANS_LINEUP lit les gestes relevés hors de tout line-up. */
+var SANS_LINEUP="__sans";
+function lineupLu(sq){
+  var k=sq&&(state.lineupLu||{})[sq.id];
+  /* Un line-up supprimé ne se lit plus : on retombe sur tous les gestes. */
+  if(k&&k.indexOf("lu:")===0&&!lineupParId(sq,k.slice(3)))return null;
+  return k||null;
+}
+function choisirLineupLu(sq,cle){
+  if(!state.lineupLu)state.lineupLu={};
+  if(cle)state.lineupLu[sq.id]=cle;else delete state.lineupLu[sq.id];
+  viderProjections();
+}
 /* pid → identifiant de sa sous-équipe principale. */
 function cartePrincipales(sq){
   var o={};
@@ -11123,14 +11265,23 @@ function filtreStatsSE(sq){
    mêmes rangs, mais leurs seules lignes ; un total refait sur elles. On
    n'écrit JAMAIS dans une projection — `_src` mène à l'original, que
    tout geste d'écriture doit viser. null : elles n'y ont rien joué. */
-function projeterSession(sq,se,F,princ){
+/* `L` (v7.28) : la clé d'un line-up lu (groupeTerrain) — on ne garde
+   alors que les lignes relevées sur lui. Un match sans geste ne dit pas
+   qui était sur le terrain : sous un line-up, il ne compte pas. */
+function projeterSession(sq,se,F,princ,L){
   var connus={};(sq.subteams||[]).forEach(function(st){connus[st.id]=1});
   var vues=0,gardees=0;
   function garde(x){
     vues++;
-    var id=(x.subteamId&&connus[x.subteamId])?x.subteamId:(princ[x.playerId]||"");
-    if(F[id]){gardees++;return true}
-    return false;
+    if(F){
+      var id=(x.subteamId&&connus[x.subteamId])?x.subteamId:(princ[x.playerId]||"");
+      if(!F[id])return false;
+    }
+    if(L){
+      var g=groupeTerrain(sq,se,x.terrain);
+      if(L===SANS_LINEUP?!!g:(!g||g.cle!==L))return false;
+    }
+    gardees++;return true;
   }
   var p=Object.assign({},se);
   p._src=se;p._proj=true;
@@ -11154,25 +11305,31 @@ function projeterSession(sq,se,F,princ){
     p.entries=(se.entries||[]).filter(garde);
   }
   if(vues&&!gardees)return null;
+  if(L&&!vues)return null;
   /* Aucun geste de personne : son score compte pour toutes. */
   p._muet=!vues;
+  p._lineup=L||null;
   return p;
 }
 /* Les projections d'un même rendu se calculent une fois. Le cache tombe
    à chaque rendu et à chaque écriture. */
 var PROJ_CACHE=null;
-function viderProjections(){PROJ_CACHE=null}
-function projeterSessions(sq,sessions){
-  var F=filtreStatsSE(sq);
-  if(!F)return sessions;
-  var cle=Object.keys(F).sort().join(",");
-  if(!PROJ_CACHE||PROJ_CACHE.cle!==cle||PROJ_CACHE.sq!==sq||typeof Map==="undefined")
-    PROJ_CACHE={cle:cle,sq:sq,map:(typeof Map!=="undefined")?new Map():null,princ:cartePrincipales(sq)};
+function viderProjections(){PROJ_CACHE=null;GROUPE_CACHE=null}
+/* `sansLineup` : lire sans le line-up choisi — la comparaison des
+   line-ups les montre tous, sous les sous-équipes choisies. */
+function projeterSessions(sq,sessions,sansLineup){
+  var F=filtreStatsSE(sq),L=sansLineup?null:lineupLu(sq);
+  if(!F&&!L)return sessions;
+  var cle=(F?Object.keys(F).sort().join(","):"")+"|"+(L||"");
+  if(!PROJ_CACHE||PROJ_CACHE.sq!==sq||typeof Map==="undefined")
+    PROJ_CACHE={sq:sq,par:{},princ:cartePrincipales(sq)};
+  if(!PROJ_CACHE.par)PROJ_CACHE.par={};
+  var map=(typeof Map!=="undefined")?(PROJ_CACHE.par[cle]||(PROJ_CACHE.par[cle]=new Map())):null;
   var out=[];
   sessions.forEach(function(se){
     var src=(se&&se._src)||se,p;
-    if(PROJ_CACHE.map&&PROJ_CACHE.map.has(src))p=PROJ_CACHE.map.get(src);
-    else {p=projeterSession(sq,src,F,PROJ_CACHE.princ);if(PROJ_CACHE.map)PROJ_CACHE.map.set(src,p)}
+    if(map&&map.has(src))p=map.get(src);
+    else {p=projeterSession(sq,src,F,PROJ_CACHE.princ,L);if(map)map.set(src,p)}
     if(p)out.push(p);
   });
   return out;
@@ -11191,16 +11348,20 @@ function projeterSessions(sq,sessions){
        les mêmes objets.
    opts.brut : lire toute l'équipe quoi qu'on ait choisi (le tableau de
    bord, qui ne montre pas la barre des sous-équipes). */
+/* opts.sansLineup : lire sans le line-up choisi (la comparaison des
+   line-ups). */
 function mkScope(label,sessions,session,setIdx,niveau,opts){
   var orig=(sessions||[]).map(function(se){return (se&&se._src)||se});
   var s0=session?(session._src||session):null;
   var sq=(opts&&opts.brut)?null:curSquad();
-  var lues=sq?projeterSessions(sq,orig):orig;
-  var lue=s0?(sq?(projeterSessions(sq,[s0])[0]||null):s0):null;
+  var sl=!!(opts&&opts.sansLineup);
+  var lues=sq?projeterSessions(sq,orig,sl):orig;
+  var lue=s0?(sq?(projeterSessions(sq,[s0],sl)[0]||null):s0):null;
   return {label:label||"",sessions:orig,lues:lues,
           session:s0,lue:lue,setIdx:(setIdx==null?null:setIdx),
           niveau:niveau||(setIdx!=null?"set":"tout"),
-          filtre:sq?filtreStatsSE(sq):null};
+          filtre:sq?filtreStatsSE(sq):null,
+          lineup:(sq&&!sl)?lineupLu(sq):null};
 }
 /* Les compteurs d'une athlète sur le périmètre. Un set précis passe
    par setsOfSession, seul accesseur autorisé : une session d'avant
@@ -11713,8 +11874,9 @@ function xpPartie(scope){
   return s?s.label:"";
 }
 function xpNom(sq,scope){
-  var nom=nomSelectionSE(sq);
-  return safeName(String(xpPartie(scope)||scope.label||"").replace(/^[^0-9A-Za-zÀ-ÿ]+/,""))+(nom?"-"+safeName(nom):"");
+  var nom=nomSelectionSE(sq),g=scope.lineup?groupeLu(sq,scope.lineup):null;
+  return safeName(String(xpPartie(scope)||scope.label||"").replace(/^[^0-9A-Za-zÀ-ÿ]+/,""))+(nom?"-"+safeName(nom):"")+
+    (g?"-lineup-"+safeName(g.label):"");
 }
 /* ── Le barème ───────────────────────────────────────────────────
    Ce que vaut un geste dans l'efficacité de sa famille : +1 s'il est
@@ -11912,6 +12074,7 @@ function xpEvolution(sq,scope,src){
   return {fichier:"evolution-"+xpNom(sq,scope)+"-"+m.k+"-"+p,large:t,tables:[imp],notes:[]};
 }
 function donneesExport(sq,scope,src,contenu){
+  if(contenu==="lineups")return xpLineups(sq,scope,src);
   if(contenu==="complet")return xpComplet(sq,scope,src);
   if(contenu==="gestes")return xpGestes(sq,scope,src);
   if(contenu==="match"||contenu==="set")return xpDetail(sq,scope,src,contenu);
@@ -11940,6 +12103,10 @@ function contenusExport(sq,scope,src){
     out.push({k:"evolution",ico:"📈",l:"L'évolution",
       sub:metriqueLue().l+" · "+(pl?pl.l.toLowerCase():"")+" · la matrice et sa tendance"});
   }
+  if(lineupsDuPerimetre(sq,scope).groupes.length)
+    out.push({k:"lineups",ico:"🏐",l:"Par line-up",
+      sub:"Une ligne par line-up — "+(fam==="tout"?"tout compilé":FAM_UN[fam].toLowerCase())+
+        ", "+{total:"totaux",match:"par match",set:"par set",pct:"en %"}[mode]+" — l'équipe en tête"});
   return out;
 }
 /* Le partage du téléphone, s'il sait envoyer un fichier. */
@@ -11964,14 +12131,18 @@ function xpEntete(sq,scope,src){
   var jours=scope.lues.map(function(se){return se.day||dayOf(se.date)||""}).filter(Boolean).sort();
   var entr=perimetreEntrainement(sq,scope);
   var partie=xpPartie(scope);
+  var gLu=scope.lineup?groupeLu(sq,scope.lineup):null;
   var bits=[scope.label==="Tout"?(partie?partie+" — toutes les rencontres":"Toutes les rencontres"):scope.label,
     nomSE?"« "+nomSE+" »":null,
+    gLu?"line-up « "+gLu.label+" »":null,
     r.poste?"poste "+(r.poste==="NONE"?"sans poste":(POS_LABELS[r.poste]||r.poste)):null];
   var faits=[];
   if(jours.length)faits.push(jours[0]===jours[jours.length-1]?fmtShortDay(jours[0])
     :"du "+fmtShortDay(jours[0])+" au "+fmtShortDay(jours[jours.length-1]));
   if(scope.niveau!=="set"&&scope.niveau!=="match")faits.push(plural(scope.lues.length,entr?"séance":"match"));
-  if(!entr&&scope.niveau!=="set"){
+  /* Un line-up n'a pas de score (voir « Par line-up ») : l'en-tête ne
+     lui en prête pas. */
+  if(!entr&&scope.niveau!=="set"&&!scope.lineup){
     var b=bilanPerimetre(scope),n=b.win+b.loss+b.draw;
     if(scope.niveau==="match"&&scope.sessions[0])faits.push(xpScoreMatch(scope.sessions[0]));
     else {
@@ -12078,7 +12249,8 @@ function renderExportStatsModal(){
   /* Le choix vit dans un sous-objet : un brouillon de chaînes ferait
      demander « Abandonner cette saisie ? » à qui touche le fond. */
   if(!d||!d.xp)d=state.modalDraft={xp:{format:"csv",
-    contenu:(state.statVue==="evolution"&&contenus.some(function(c){return c.k==="evolution"}))?"evolution":"tableau"}};
+    contenu:(state.statVue==="evolution"&&contenus.some(function(c){return c.k==="evolution"}))?"evolution":
+      ((state.statVue==="lineups"&&contenus.some(function(c){return c.k==="lineups"}))?"lineups":"tableau")}};
   var x=d.xp;
   if(!contenus.some(function(c){return c.k===x.contenu}))x.contenu=contenus[0].k;
   if(!formats.some(function(f){return f.k===x.format}))x.format=formats[0].k;
@@ -12146,14 +12318,26 @@ function blocStatistiques(sq,scope,src){
     choixPoste.value=r.poste;
     choixPoste.addEventListener("change",function(e){state.statPoste=e.target.value;render()});
   }
-  /* Deux lectures du même périmètre : où en est-on (le tableau), et
-     comment on y est arrivé (l'évolution, d'une étape à l'autre). */
+  /* Trois lectures du même périmètre : où en est-on (le tableau), avec
+     quel line-up (v7.28), et comment on y est arrivé (l'évolution, d'une
+     étape à l'autre). */
   var pd=total?pasDispo(sq,scope):[];
-  var vue=(state.statVue==="evolution"&&pd.length)?"evolution":"tableau";
-  var bascule=pd.length?h("div",{className:"st-vue"},segmented({label:"Lecture",value:vue,
-    options:[{k:"tableau",l:"📊 Tableau"},{k:"evolution",l:"📈 Évolution"}],
-    onpick:function(v){state.statVue=v;render()}})):null;
-  var nomPer=(scope.label==="Tout"?"toutes les rencontres":scope.label)+(nomSE?" · « "+nomSE+" »":"");
+  var lus=lineupsDuPerimetre(sq,scope);
+  var luDispo=lus.base&&(lus.groupes.length||tousLineups(sq).length);
+  var vue=(state.statVue==="evolution"&&pd.length)?"evolution":((state.statVue==="lineups"&&luDispo)?"lineups":"tableau");
+  var optsVue=[{k:"tableau",l:"📊 Tableau"}];
+  if(luDispo)optsVue.push({k:"lineups",l:"🏐 Line-ups"});
+  if(pd.length)optsVue.push({k:"evolution",l:"📈 Évolution"});
+  var bascule=optsVue.length>1?h("div",{className:"st-vue"},segmented({label:"Lecture",value:vue,
+    options:optsVue,onpick:function(v){state.statVue=v;render()}})):null;
+  var gLu=scope.lineup?groupeLu(sq,scope.lineup):null;
+  var nomPer=(scope.label==="Tout"?"toutes les rencontres":scope.label)+(nomSE?" · « "+nomSE+" »":"")+
+    (gLu?" · line-up « "+gLu.label+" »":"");
+  if(vue==="lineups")return h("div",{className:"st-bloc"},
+    h("div",{className:"st-tete"},
+      h("div",{className:"section-title"},"Line-ups · "+nomPer.replace(/ · line-up « .* »$/,""))),
+    bascule,
+    blocLineups(sq,scope,src,lus));
   if(vue==="evolution")return h("div",{className:"st-bloc"},
     h("div",{className:"st-tete"},
       h("div",{className:"section-title"},"Évolution · "+nomPer),
@@ -12168,15 +12352,147 @@ function blocStatistiques(sq,scope,src){
         onclick:function(){ouvrirExportStats(src)}},"📤 Exporter"):null),
     bascule,
     total?pastillesFamille():null,
-    !total?emptyState({icon:"📊",title:"Aucun geste relevé",small:true,
+    !total?(gLu?emptyState({icon:"🏐",title:"Rien sous ce line-up",small:true,
+      sub:"Le line-up « "+gLu.label+" » n'a aucun geste relevé ici.",
+      action:h("button",{className:"btn btn-ghost sm",type:"button",
+        onclick:function(){choisirLineupLu(sq,null);render()}},"Lire tous les gestes")})
+      :emptyState({icon:"📊",title:"Aucun geste relevé",small:true,
       sub:scope.niveau==="set"?"Ce set est vide pour l'instant : relevez, et le tableau se remplit."
-        :(scope.niveau==="match"?"Ce match est vide pour l'instant.":"Rien n'est relevé sur ce périmètre.")}):null,
+        :(scope.niveau==="match"?"Ce match est vide pour l'instant.":"Rien n'est relevé sur ce périmètre.")})):null,
     (total&&(modes.length>1||choixPoste))?h("div",{className:"st-ctrl"},
       modes.length>1?segmented({label:"Valeurs",value:mode,options:modes,
         onpick:function(v){state.statMode=v;render()}}):null,
       choixPoste):null,
     total?tableauStats(r.lignes,{cle:cle,mode:mode,fam:fam,masquerVides:true,ordreFiche:true}):null,
     total?legendeStats(fam,mode):null);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   PAR LINE-UP (v7.28) — avec qui sur le terrain
+
+   Chaque geste porte le terrain où il a été relevé (voir « Sur quel
+   terrain un geste a été relevé »). Le périmètre lu se décline donc
+   par line-up : un tableau où chaque LIGNE est un line-up — l'équipe en
+   tête, « Sans line-up » en dernier —, avec les mêmes colonnes, les
+   mêmes valeurs (Total, / match, / set : divisés par les matchs et les
+   sets que CE line-up a joués) et le même tri que le tableau des
+   athlètes. Toucher un line-up le choisit : tout ce qu'on lit ensuite —
+   chiffres-clés, tableau des athlètes, fiches, évolution, export — ne
+   compte que ses gestes, jusqu'à ce qu'on l'ôte (la puce « 🏐 Line-up »).
+
+   Pas de score par line-up : un set se partage entre deux line-ups dès
+   le premier changement, et lui prêter ses points serait inventer. */
+function lineupsDuPerimetre(sq,scope){
+  var base=mkScope(scope.label,scope.sessions,scope.session,scope.setIdx,scope.niveau,{sansLineup:true});
+  var par={},ordre=[];
+  function grp(g){
+    var cle=g?g.cle:SANS_LINEUP;
+    if(!par[cle]){
+      par[cle]={cle:cle,label:g?g.label:"Sans line-up",sous:g?g.sous:"« Toutes », ou avant la v7.28",
+        stats:emptyS(),m:{},s:{},extra:0};
+      ordre.push(cle);
+    }
+    return par[cle];
+  }
+  function compter(se,x,cleSet){
+    var st=normStats(x.stats);
+    if(!hasStats(st))return;
+    var o=grp(groupeTerrain(sq,se,x.terrain));
+    addStats(o.stats,st);
+    o.m[se.id]=1;
+    if(cleSet)o.s[cleSet]=1;
+  }
+  if(base.setIdx!=null){
+    if(base.lue){
+      var b=setsOfSession(base.lue)[base.setIdx];
+      ((b&&b.entries)||[]).forEach(function(x){compter(base.lue,x,"s")});
+    }
+  } else base.lues.forEach(function(se){
+    if(sessionIsSplit(se)){
+      se.sets.forEach(function(b,i){
+        (b.entries||[]).forEach(function(x){compter(se,x,b.reconciled?null:se.id+"#"+i)});
+      });
+    } else {
+      var avant=par[SANS_LINEUP]&&par[SANS_LINEUP].m[se.id];
+      (se.entries||[]).forEach(function(x){compter(se,x,null)});
+      /* Un match d'avant la ventilation compte ses sets au score. */
+      if(!avant&&par[SANS_LINEUP]&&par[SANS_LINEUP].m[se.id])
+        par[SANS_LINEUP].extra+=((se.result&&se.result.sets)||[]).filter(setJoue).length||1;
+    }
+  });
+  var equipe={stats:scopeTeamStats(base,null),jeu:jeuDuPerimetre(base,null)};
+  var tous=ordre.map(function(k){
+    var o=par[k];
+    o.jeu=base.setIdx!=null?{matchs:1,sets:1}:{matchs:Object.keys(o.m).length,sets:Object.keys(o.s).length+o.extra};
+    return o;
+  });
+  function rang(o){return o.cle===SANS_LINEUP?2:(o.cle.indexOf("lu:")===0?0:1)}
+  tous.sort(function(a,b){return rang(a)-rang(b)||sumStats(b.stats)-sumStats(a.stats)});
+  return {base:sumStats(equipe.stats)?base:null,equipe:equipe,
+    groupes:tous.filter(function(o){return o.cle!==SANS_LINEUP}),
+    sans:tous.filter(function(o){return o.cle===SANS_LINEUP})[0]||null};
+}
+/* Les lignes du tableau des line-ups, dans la forme de tableauStats. */
+function lignesLineups(sq,scope,lus){
+  var entr=perimetreEntrainement(sq,scope),unite=entr?"séance":"match",lu=lineupLu(sq),nomSE=nomSelectionSE(sq);
+  var out=[{id:"__equipe",label:nomSE||"Équipe",sub:"tous les gestes",
+    stats:lus.equipe.stats,jeu:lus.equipe.jeu,fixe:true}];
+  lus.groupes.concat(lus.sans?[lus.sans]:[]).forEach(function(g){
+    out.push({id:"lu-"+g.cle,label:(g.cle===lu?"● ":"")+g.label,nom:g.label,sousTxt:g.sous,
+      sub:[g.sous,scope.niveau!=="set"&&g.jeu.matchs>1?plural(g.jeu.matchs,unite):"",
+        scope.niveau!=="set"&&g.jeu.sets?plural(g.jeu.sets,"set"):""].filter(Boolean).join(" · "),
+      stats:g.stats,jeu:g.jeu,
+      onclick:function(){choisirLineupLu(sq,g.cle);state.statVue="tableau";saveUI();render()}});
+  });
+  return out;
+}
+function blocLineups(sq,scope,src,lus){
+  var wrap=h("div",null);
+  if(!lus.groupes.length){
+    wrap.appendChild(emptyState({icon:"🏐",title:"Aucun geste relevé sous un line-up",small:true,
+      sub:"Dans la feuille, la rangée « Groupes » met un line-up sur le terrain : chaque geste relevé ensuite "+
+        "lui appartient, et se compare ici. Ce qui est relevé sur « Toutes » — ou l'a été avant la v7.28 — "+
+        "reste « sans line-up »."}));
+    return wrap;
+  }
+  var fam=familleLue(),mode=modeLu(lus.base,fam),modes=modesDispo(lus.base,fam);
+  if(perimetreEntrainement(sq,scope))modes=modes.map(function(o){return o.k==="match"?{k:"match",l:"/ séance"}:o});
+  wrap.appendChild(pastillesFamille());
+  if(modes.length>1)wrap.appendChild(h("div",{className:"st-ctrl"},segmented({label:"Valeurs",value:mode,options:modes,
+    onpick:function(v){state.statMode=v;render()}})));
+  wrap.appendChild(tableauStats(lignesLineups(sq,scope,lus),{cle:"lineups-"+src,mode:mode,fam:fam,tete:"Line-up",masquerVides:true}));
+  wrap.appendChild(h("div",{className:"muted st-leg"},
+    "Chaque geste appartient au line-up sur le terrain quand il a été relevé. « / match » et « / set » divisent "+
+    "par ce que chaque line-up a joué. Pas de score par line-up : un set se partage dès le premier changement. "+
+    "Touchez un line-up pour ne lire que lui."));
+  wrap.appendChild(h("div",{className:"btn-row",style:{marginTop:"var(--s2)"}},
+    h("button",{className:"btn btn-ghost xs st-csv",type:"button","aria-label":"Exporter la comparaison des line-ups",
+      onclick:function(){ouvrirExportStats(src)}},
+      "📤 Exporter")));
+  return wrap;
+}
+/* La puce du line-up lu, en tête des écrans de lecture : on ne doit
+   jamais lire un line-up en croyant lire l'équipe. */
+function barreLineupLu(sq){
+  var k=lineupLu(sq);if(!k)return null;
+  var g=groupeLu(sq,k),nom=g?g.label:"?";
+  return h("div",{className:"pill-row tight se-row lu-row",role:"group","aria-label":"Line-up lu"},
+    h("span",{className:"se-lbl","aria-hidden":"true"},"🏐"),
+    chip({label:"Line-up : "+nom+" ✕",on:true,
+      ariaLabel:"Line-up « "+nom+" » lu — toucher pour lire tous les gestes",
+      onclick:function(){choisirLineupLu(sq,null);render()}}));
+}
+/* L'export de la comparaison : les lignes et le tri de l'écran. */
+function xpLineups(sq,scope,src){
+  var lus=lineupsDuPerimetre(sq,scope),fam=familleLue(),mode=modeLu(lus.base||scope,fam);
+  var L=lignesLineups(sq,scope,lus);
+  var o=ordreTableau(L,{cle:"lineups-"+src,fam:fam,mode:mode,masquerVides:true});
+  var rangs=o.fixes.concat(o.autres);
+  var t=xpTableFam(sq,rangs,fam,mode,"Par line-up — "+(fam==="tout"?"Tout compilé":FAM_UN[fam])+XP_MODE[mode]);
+  t.cols=[{t:"Line-up",g:true},{t:"Sous-équipe ou composition",g:true}].concat(t.cols.slice(3));
+  t.rows=t.rows.map(function(r,i){var l=rangs[i];return [l.nom||l.label,l.fixe?"":(l.sousTxt||"")].concat(r.slice(3))});
+  return {fichier:"lineups-"+xpNom(sq,scope)+"-"+(fam==="tout"?"compile":fam)+(mode==="total"?"":"-"+mode),
+    large:t,tables:[t],notes:["Chaque geste appartient au line-up sur le terrain quand il a été relevé ; « Sans line-up » : relevé sur « Toutes », ou avant la v7.28."]};
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -12925,7 +13241,22 @@ function evKpis(sq,scope,max){
   var per=null,st=scopeTeamStats(scope,per),tuiles=[];
   var training=scope.sessions.length&&scope.sessions.every(function(se){var ev=eventOf(sq,se);return ev&&ev.kind==="training"});
   function ton(e){return e==null?"":(e>0?"pos":(e<0?"neg":""))}
-  if(scope.niveau==="set"&&scope.session){
+  /* Lu par line-up (v7.28), le périmètre n'a pas de score : un set se
+     partage d'ordinaire entre deux line-ups — un changement, une
+     rotation —, et lui prêter les points, le set ou la victoire serait
+     affirmer ce qu'on ne sait pas. On dit ce qu'il a joué, et ce qu'il y
+     a fait. */
+  if(scope.lineup){
+    var jL=jeuDuPerimetre(scope,null);
+    if(scope.niveau==="set"){
+      tuiles.push(kpiMini("Gestes",String(sumStats(st)),"sous ce line-up"));
+      tuiles.push(kpiMini("Athlètes",String(scopePlayers(sq,scope,per).length),"avec un geste"));
+    } else {
+      tuiles.push(kpiMini(training?"Séances":"Matchs",String(jL.matchs),"sous ce line-up"));
+      tuiles.push(kpiMini("Sets",String(jL.sets),"où il a joué"));
+    }
+    tuiles.push(kpiMini("Pts / fautes",sommeCles(st,PTS_KEYS)+" / "+sommeCles(st,FAUTE_KEYS),"directs"));
+  } else if(scope.niveau==="set"&&scope.session){
     var sc=scoreSet(scope.session,scope.setIdx);
     /* Le set qui se joue n'est ni gagné ni perdu : il est en cours. */
     var ouvert=setOuvert(scope.session)===scope.setIdx;
@@ -13110,7 +13441,7 @@ function renderVentilation(sq,se){
     var cellReste=h("td",{className:"rest"});
     reels.forEach(function(b,i){
       var v=0;
-      (b.entries||[]).forEach(function(x){if(x.playerId===en.playerId)v=x.stats[key]||0});
+      (b.entries||[]).forEach(function(x){if(x.playerId===en.playerId)v+=x.stats[key]||0});
       pose+=v;
       var inp=h("input",{type:"number",min:"0",max:String(tot),inputmode:"numeric",
         value:String(v),"aria-label":(en.name||"")+" — set "+(i+1)});
@@ -13168,14 +13499,17 @@ function rangeeSet(sq,se,b,i,autre){
 }
 /* Les sous-équipes qui ont relevé un set qu'on ne lit pas : ses lignes
    d'origine, chacune à sa sous-équipe (inscrite, ou la principale). */
-function autresDuSet(sq,se,b,princ){
+/* Lu par line-up (`parLineup`), ce sont les line-ups qui l'ont joué. */
+function autresDuSet(sq,se,b,princ,parLineup){
   if(!b||b.whole||b.reconciled||b.index==null||(b.entries||[]).length)return "";
   var ob=(se.sets||[])[b.index];
   if(!ob||!(ob.entries||[]).length)return "";
   var noms=[];
   ob.entries.forEach(function(x){
-    var st=subteamById(sq,seDeLigne(sq,x,princ));
-    if(st&&noms.indexOf(st.name)===-1)noms.push(st.name);
+    var nom;
+    if(parLineup){var g=groupeTerrain(sq,se,x.terrain);nom=g?g.label:"sans line-up"}
+    else {var st=subteamById(sq,seDeLigne(sq,x,princ));nom=st&&st.name}
+    if(nom&&noms.indexOf(nom)===-1)noms.push(nom);
   });
   return noms.join(" + ");
 }
@@ -13223,8 +13557,8 @@ function evChildren(sq,k){
     var luS=scope.lues[0],blocs=setsOfSession(luS||se);
     /* Lue par une sous-équipe qui n'a rien relevé ici, chaque set est à
        une autre : on les nomme, sans leurs gestes. */
-    if(!luS&&scope.filtre)blocs=blocs.map(function(b){return Object.assign({},b,{entries:[]})});
-    var princS=((luS&&luS._proj)||(!luS&&scope.filtre))?cartePrincipales(sq):null;
+    if(!luS&&(scope.filtre||scope.lineup))blocs=blocs.map(function(b){return Object.assign({},b,{entries:[]})});
+    var princS=((luS&&luS._proj)||(!luS&&(scope.filtre||scope.lineup)))?cartePrincipales(sq):null;
     /* Une séance se dit séance : ni « match » ni « scores ». */
     var entrM=(eventOf(sq,se)||{}).kind==="training";
     wrap.appendChild(h("div",{className:"btn-row ev-actions"},
@@ -13235,7 +13569,7 @@ function evChildren(sq,k){
         entrM?(se.live?"🗑️ Annuler la séance":"🗑️ Supprimer la séance"):(se.live?"🗑️ Annuler ce match":"🗑️ Supprimer ce match"))));
     if(sessionIsSplit(se)){
       wrap.appendChild(h("div",{className:"section-title"},plural(nbSetsReels(se),"set")));
-      blocs.forEach(function(b,i){wrap.appendChild(rangeeSet(sq,se,b,i,princS?autresDuSet(sq,se,b,princS):""))});
+      blocs.forEach(function(b,i){wrap.appendChild(rangeeSet(sq,se,b,i,princS?autresDuSet(sq,se,b,princS,!!scope.lineup):""))});
     }
     /* La ventilation après coup reste pour les matchs d'avant la
        feuille, et pour déplacer un geste d'un set à l'autre sans
@@ -13460,6 +13794,7 @@ function renderEventPart(sq,k){
       })));
   }
   barres.push(barreSousEquipe(sq));
+  barres.push(barreLineupLu(sq));
 
   var corps=h("div",null);
   var nomSE=nomSelectionSE(sq);
@@ -14961,7 +15296,23 @@ function tableauBilanParties(sq){
     lignes.push({lbl:"🎪 Tournois",ses:sessionsOfSection(sq,"tournaments"),aller:function(){navToSection("tournaments")}});
   if(sessionsOfSection(sq,"training").length)
     lignes.push({lbl:"🎽 Entraînements",ses:sessionsOfSection(sq,"training"),entr:true,aller:function(){navToSection("training")}});
-  var per=null;
+  var per=null,lu=lineupLu(sq);
+  /* Lu par line-up : pas de score (voir « Par line-up »), mais ce qu'il
+     a joué dans chaque partie. */
+  if(lu)return h("table",{className:"rc-tab rc-bilan"},
+    h("thead",null,h("tr",null,h("th",{scope:"col"},"Partie"),h("th",{scope:"col"},"Joués"),
+      h("th",{scope:"col"},"Sets"),h("th",{scope:"col"},"Gestes"))),
+    h("tbody",null,lignes.map(function(L){
+      var sc=mkScope("",L.ses,null,null,"tout"),j=jeuDuPerimetre(sc,null),g=sumStats(scopeTeamStats(sc,per));
+      var tr=h("tr",null,h("th",{scope:"row"},h("button",{className:"rc-porte",type:"button","aria-label":"Ouvrir "+L.lbl.replace(/^\S+\s/,"")},
+          h("span",{className:"rc-pl"},L.lbl),
+          h("span",{className:"rc-pn"},plural(L.ses.length,L.entr?"séance":"match")+" ›"))),
+        h("td",{className:j.matchs?"":"rc-muet"},String(j.matchs)),
+        h("td",{className:j.sets?"":"rc-muet"},String(j.sets)),
+        h("td",{className:g?"":"rc-muet"},String(g)));
+      tr.addEventListener("click",function(){state.evPath=null;L.aller()});
+      return tr;
+    })));
   return h("table",{className:"rc-tab rc-bilan"},
     h("thead",null,h("tr",null,h("th",{scope:"col"},"Partie"),h("th",{scope:"col"},"Bilan"),
       h("th",{scope:"col"},"Sets"),h("th",{scope:"col"},"Points"))),
@@ -15029,7 +15380,7 @@ function renderPartRecap(sq){
     segmented({label:"Sujet",value:sujet,
       options:[{k:"team",l:"📊 L'équipe"},{k:"players",l:"👥 Les athlètes"}],
       onpick:function(v){state.recapSujet=v;saveUI();render()}})),
-    barreSousEquipe(sq));
+    barreSousEquipe(sq),barreLineupLu(sq));
   var perR=perimetreSE(sq),nomR=nomSelectionSE(sq),plusieursR=sousEquipesActives(sq).length>1;
   var natures=naturesRecap(sq);
 
@@ -15046,7 +15397,8 @@ function renderPartRecap(sq){
     } else {
       var compSes=sessionsCompetition(sq);
       var nomBilan=compSes.length?(natures[0].k==="competition"?"Compétition":natures[0].label):"Entraînements";
-      gauche.appendChild(h("div",{className:"section-title"},"🏐 Bilan · "+nomBilan));
+      var gR=lineupLu(sq)?groupeLu(sq,lineupLu(sq)):null;
+      gauche.appendChild(h("div",{className:"section-title"},gR?"🏐 Line-up « "+gR.label+" » · "+nomBilan:"🏐 Bilan · "+nomBilan));
       if(nomR)gauche.appendChild(h("div",{className:"hint"},
         "« "+nomR+" » : les gestes, les efficacités et le bilan sont ceux des rencontres qu"+
         (plusieursR?"'elles ont":"'elle a")+" jouées — une remplaçante ou un soutien n'y compte que ses gestes "+
@@ -20013,15 +20365,20 @@ function lignesBloc(se,idx){
   if(!b)return [];
   return b.entries||(b.entries=[]);
 }
+/* Depuis la v7.28, une athlète a dans un set UNE LIGNE PAR TERRAIN —
+   par composition sur le terrain quand on a relevé (voir « Sur quel
+   terrain un geste a été relevé »). Ce qu'on lit d'elle dans un set est
+   donc la somme de ses lignes : la feuille montre son set, pas un
+   morceau de set. */
 function lireBloc(se,idx,pid,key){
-  var l=lignesBloc(se,idx);
-  for(var i=0;i<l.length;i++)if(l[i].playerId===pid)return (l[i].stats&&l[i].stats[key])||0;
-  return 0;
+  var l=lignesBloc(se,idx),n=0;
+  for(var i=0;i<l.length;i++)if(l[i].playerId===pid)n+=(l[i].stats&&l[i].stats[key])||0;
+  return n;
 }
 function statsBloc(se,idx,pid){
-  var l=lignesBloc(se,idx);
-  for(var i=0;i<l.length;i++)if(l[i].playerId===pid)return normStats(l[i].stats);
-  return emptyS();
+  var l=lignesBloc(se,idx),out=emptyS();
+  for(var i=0;i<l.length;i++)if(l[i].playerId===pid)addStats(out,normStats(l[i].stats));
+  return out;
 }
 function ligneMeta(sq,pid){
   var p=playerById(pid),e=rosterEntry(sq,pid);
@@ -20051,25 +20408,64 @@ function majTotauxMatch(sq,se){
     return {playerId:pid,name:m.name||"",number:m.number||"",position:m.position||"",
             stats:normStats(somme[pid])};
   });
+  /* Un terrain dont plus aucune ligne ne parle — vidé, ou ouvert par un
+     « − » qui n'a rien retiré — ne reste pas dans le match. */
+  if(Array.isArray(se.terrains)&&se.terrains.length){
+    var util={};
+    se.sets.forEach(function(b){b.entries.forEach(function(x){if(x.terrain)util[x.terrain]=1})});
+    se.terrains=se.terrains.filter(function(t){return util[t.id]});
+  }
   refreshSetMirrors(se);
 }
 /* Poser un compteur dans un bloc. Le total du match suit, toujours.
    `seId` : la sous-équipe pour laquelle elle joue, inscrite sur la
    ligne qui naît — voir « À quelle sous-équipe appartient un geste ». */
-function ecrireBloc(sq,se,idx,pid,key,v,seId){
+function ecrireBloc(sq,se,idx,pid,key,v,seId,terrain){
   v=Math.max(0,Math.round(v||0));
-  var l=lignesBloc(se,idx),ligne=null;
-  for(var i=0;i<l.length;i++)if(l[i].playerId===pid)ligne=l[i];
-  if(!ligne){
-    if(!v)return;
-    ligne=(idx===-1)?Object.assign({playerId:pid},ligneMeta(sq,pid),{stats:emptyS()})
-                    :{playerId:pid,stats:emptyS()};
+  /* Le match entier d'avant la ventilation n'a qu'une ligne par athlète :
+     elle EST son total. Le terrain ne s'y inscrit pas. */
+  if(idx===-1)terrain="";
+  var l=lignesBloc(se,idx);
+  if(!poserCompteur(l,pid,key,v,terrain||"",function(){
+    var ligne=(idx===-1)?Object.assign({playerId:pid},ligneMeta(sq,pid),{stats:emptyS()})
+                       :{playerId:pid,stats:emptyS()};
     if(seId)ligne.subteamId=seId;
-    l.push(ligne);
-  }
-  ligne.stats=normStats(ligne.stats);
-  ligne.stats[key]=v;
+    return ligne;
+  }))return;
   majTotauxMatch(sq,se);
+}
+/* Poser le TOTAL d'un compteur d'une athlète dans un bloc, qui peut
+   porter plusieurs lignes d'elle — une par terrain. On n'écrit que
+   l'écart : un geste de plus va à la ligne du terrain où l'on relève
+   (créée au besoin par `nouvelle`), une correction à la baisse se prend
+   d'abord sur cette ligne, puis sur les autres, la plus récente d'abord.
+   Ainsi « − » défait toujours un geste, quel que soit le line-up qui
+   l'avait reçu. Rend false si rien n'a changé. */
+function poserCompteur(l,pid,key,v,terrain,nouvelle){
+  var siennes=l.filter(function(x){return x.playerId===pid});
+  var avant=siennes.reduce(function(n,x){return n+((x.stats&&x.stats[key])||0)},0);
+  var d=v-avant;
+  if(!d)return false;
+  function ici(x){return (x.terrain||"")===terrain}
+  if(d>0){
+    var ligne=siennes.filter(ici)[0];
+    if(!ligne){
+      ligne=nouvelle();
+      if(terrain)ligne.terrain=terrain;
+      l.push(ligne);
+    }
+    ligne.stats=normStats(ligne.stats);
+    ligne.stats[key]+=d;
+    return true;
+  }
+  var reste=-d;
+  siennes.filter(ici).concat(siennes.filter(function(x){return !ici(x)}).reverse()).forEach(function(x){
+    if(!reste)return;
+    x.stats=normStats(x.stats);
+    var pris=Math.min(reste,x.stats[key]);
+    x.stats[key]-=pris;reste-=pris;
+  });
+  return true;
 }
 /* L'annulation d'un geste de feuille : l'instantané du seul match
    touché, par le mécanisme commun des transactions. Cloner la saison à
@@ -20394,7 +20790,7 @@ function accesFeuille(sq,se){
     ecrire:function(pid,key,v,geste){
       var p=playerById(pid);
       pushUndoMatch((p?shortName(p):"")+" · "+(STAT_LABEL[key]||key)+" "+geste,sq,se);
-      ecrireBloc(sq,se,idx,pid,key,v,seDeSaisie(sq,pid));
+      ecrireBloc(sq,se,idx,pid,key,v,seDeSaisie(sq,pid),terrainDeSaisie(sq,se));
       /* Un reste vidé disparaît : la feuille ne doit pas continuer
          d'écrire dans un bloc qui n'existe plus. */
       if(idx!==-1&&!se.sets[idx]){state.feuille.idx=idxFeuille(se,null);render()}
@@ -20518,6 +20914,8 @@ function renderStatsFeuille(sq,se){
   var wrap=h("div",{className:"content pad","data-scroll-key":"feuille-stats"});
   wrap.appendChild(h("div",{className:"pill-row tight fs-niv"},segmented({label:"Niveau",value:niv,
     options:nv,onpick:function(v){state.feuilleNiveau=v;render()}})));
+  var puceLu=barreLineupLu(sq);
+  if(puceLu)wrap.appendChild(puceLu);
   wrap.appendChild(evKpis(sq,scope));
   wrap.appendChild(blocStatistiques(sq,scope,"feuille"));
   return wrap;
