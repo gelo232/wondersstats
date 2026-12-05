@@ -1197,6 +1197,22 @@ mauvaise sous-équipe — on a oublié de toucher
 `Équipe B` — se corrige d'un geste : touchez le set dans la bande des sets, puis
 `🧩 Ces gestes comptent pour`.
 
+### Quel line-up marche le mieux
+
+Dans `👥 Athlètes → 🧩 Sous-équipes`, l'Équipe A a ses line-ups : `Six de départ`,
+`Rotation jeune`. Pendant le match, touchez `Six de départ` dans la rangée « Groupes »
+de la feuille : ce que vous relevez lui appartient. Un changement ? Touchez `Rotation
+jeune`, ou faites entrer et sortir à la main dans le panneau `🏐` — la composition est
+retenue telle quelle. Sur `Toutes`, rien n'est retenu.
+
+Après le match — ou pendant, dans `📊 Stats` —, `🏐 Line-ups` à côté de `📊 Tableau` :
+une ligne par line-up, l'équipe en tête. Choisissez `Attaque` et `/ set` : chaque
+line-up se lit sur les sets qu'il a joués. Touchez `Rotation jeune` : tout ce que vous
+lisez ensuite — les chiffres, les athlètes, leurs fiches, le Récap — ne compte que ses
+gestes, et la puce `🏐 Line-up : Rotation jeune ✕` le rappelle jusqu'à ce que vous
+l'ôtiez. Il n'y a pas de score par line-up : un set se partage dès le premier
+changement.
+
 Pendant une saisie de statistiques, deux familles de gestes entières tiennent déjà
 sur un téléphone de 375 × 667. `▾ Replier` (au bout de la barre d'onglets ou de la
 barre de la feuille) replie les barres du bas : la grille de compteurs reprend
