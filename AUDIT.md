@@ -1362,3 +1362,41 @@ joue-t-elle le mieux ?*
 `tests/lineups.js` — vingt contrôles, quinze en échec sur la v7.27 ; les cinq autres
 sont des invariants qui doivent tenir sur l'une comme sur l'autre (le total du match
 égal à la somme de ses lignes, l'annulation, le rechargement, la ventilation).
+
+
+## v7.29 — le score par line-up, et le line-up sur le terrain
+
+### Ce que la v7.28 ne pouvait pas dire
+
+Le score d'un line-up. Un set se partage entre les line-ups qui s'y succèdent, et le
+modèle ne gardait que le score final de chaque set : lui attribuer ce score aurait
+compté pour un line-up les points d'un autre. La v7.28 le taisait donc. La demande était
+juste : **noter le score à chaque changement**.
+
+### Ce qui a été fait
+
+- **Les relais d'un set** — `{t, us, them}`, le terrain qui entre et le score à son
+  entrée. Le premier est le début du set, à 0–0, sans rien demander. Un changement en plein
+  set — rangée « Groupes », `Toutes`, panneau du terrain — en ajoute un, et la feuille
+  demande le score **sans bloquer la saisie** : une question sous la rangée du terrain,
+  pré-remplie du score du set, qu'on peut laisser attendre en relevant. Une substitution
+  faite athlète par athlète ne crée qu'un relais tant qu'aucun geste ne sépare les deux
+  touchers ; un geste entre-temps en fait un vrai changement. On ne note que dans le set
+  qui se joue : corriger un match fini ne crée rien.
+- **Un passage**, d'un relais au suivant ou à la fin du set, a pour score l'écart entre
+  ses deux bouts. Un relais sans score laisse ses deux passages sans score, et le tableau
+  le dit (`1 passage sans score`) : rien n'est réparti au prorata ni deviné.
+- **La lecture** réutilise le tableau : des colonnes peuvent désormais précéder celles
+  des familles (`colsAvant`), et une valeur peut être signée (`+/−`). Les trois colonnes
+  du score passent par `valeurCellule` : `/ match` et `/ set` les divisent comme les
+  compteurs, et l'export les porte sans code propre.
+- **Le terrain d'un line-up** : `positions` ({zone: athlète}) et `libero` sur le line-up,
+  normalisés comme le reste (une zone par athlète du line-up, la libéro hors des zones),
+  remappés à l'import. La rotation est arithmétique (la 2 passe en 1, la 1 en 6) ; dans la
+  feuille elle n'est qu'un repère d'affichage et ne s'enregistre pas.
+
+### Vérification
+
+`tests/lineups.js` — dix-sept contrôles de plus (trente-sept), tous en échec sur la v7.28.
+Le score de chaque line-up y est refait à part depuis les relais bruts, avant et après
+une correction et un retrait dans la fenêtre du set.

@@ -479,6 +479,53 @@ textarea.txt{resize:vertical;min-height:64px;line-height:1.5}
 .chip-n{position:absolute;top:2px;right:3px;min-width:15px;height:15px;padding:0 3px;border-radius:var(--r-pill);
   background:var(--ok-solid);color:var(--on-dark);font-size:10px;font-weight:800;line-height:15px;font-variant-numeric:tabular-nums}
 .chip-n:empty{display:none}
+/* La question du changement (v7.29) : sous la rangée du terrain, sans
+   bloquer la saisie. */
+.relais-q{padding:var(--s2) var(--gutter);background:var(--raised);border-bottom:1px solid var(--line);flex-shrink:0}
+.rq-txt{font-size:var(--fs-sm);color:var(--txt);margin-bottom:6px}
+.relais-q .score-ed{flex-direction:row;flex-wrap:wrap;gap:6px 14px}
+.relais-q .sc-cote .sc-nom{flex:0 0 auto}
+.rq-btns{margin-top:6px}
+.rl-ligne{display:grid;grid-template-columns:minmax(0,1fr) auto 50px 44px;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line)}
+.rl-nom{min-width:0;display:flex;flex-direction:column}
+.rl-nom b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--txt-strong)}
+.rl-sub{font-size:var(--fs-xs);color:var(--txt-faint)}
+.rl-sc{display:flex;align-items:center;gap:4px}
+.modal .rl-sc .set-in,.rl-sc .set-in{width:44px;margin:0;text-align:center;font-size:16px;font-weight:800;padding:0}
+.rl-pass{text-align:center;font-weight:800;font-variant-numeric:tabular-nums;color:var(--txt);white-space:nowrap;font-size:var(--fs-sm)}
+.navRow.nr-static{cursor:default}
+/* Un line-up positionné (v7.29) : ses athlètes à leurs zones, filet en
+   haut — 4 3 2 devant, 5 6 1 derrière, la libéro et les autres dessous. */
+.player-court{padding:4px var(--gutter) 6px;flex-shrink:0;border-bottom:1px solid var(--surface);background:var(--surface-2)}
+.pc-filet{display:flex;align-items:center;gap:6px;border-bottom:3px solid var(--line-strong);padding-bottom:3px;min-height:30px}
+.pc-nom{flex:1;min-width:0;font-size:var(--fs-2xs);font-weight:800;color:var(--txt-faint);letter-spacing:.4px;text-transform:uppercase;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc-btn{min-height:30px;padding:0 10px}
+.pc-rang,.pc-autres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
+.pc-autres{grid-template-columns:repeat(auto-fill,minmax(52px,1fr))}
+.pc-zone{position:relative;display:flex;min-width:0;height:46px}
+.pc-zone .player-chip{flex:1;width:100%}
+.pc-z{position:absolute;top:2px;left:5px;z-index:1;font-size:10px;font-weight:800;color:var(--txt-faint);pointer-events:none}
+.pc-zone.srv .pc-z{color:var(--accent-ink)}
+.pc-vide{flex:1;display:flex;align-items:center;justify-content:center;border:1.5px dashed var(--line);border-radius:var(--r-md);color:var(--txt-faint)}
+.lu-court{margin-top:var(--s3);padding:var(--s2);border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2)}
+.luc-tete{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.luc-tete .cp-lbl{flex:1;font-size:var(--fs-2xs);font-weight:800;color:var(--txt-faint);letter-spacing:.6px;text-transform:uppercase}
+.luc-filet{margin-top:6px;text-align:center;font-size:10px;font-weight:800;color:var(--txt-faint);letter-spacing:1px;text-transform:uppercase;
+  border-bottom:3px solid var(--line-strong);padding-bottom:2px}
+.luc-rang{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
+.luc-zone{display:flex;flex-direction:column;gap:2px;min-width:0}
+.luc-z{font-size:10px;font-weight:800;color:var(--txt-faint)}
+.luc-zone.srv .luc-z{color:var(--accent-ink)}
+.luc-sel{width:100%;min-width:0;min-height:var(--tap);font-size:16px;background:var(--sunken);color:var(--txt-strong);
+  border:1.5px solid var(--line-strong);border-radius:var(--r-sm);padding:0 4px}
+.luc-lib{margin-top:var(--s2)}
+.lu-mini{display:inline-grid;gap:3px;margin-top:6px;padding:4px 6px;border:1px solid var(--line);border-radius:var(--r-sm)}
+.lum-filet{border-bottom:2px solid var(--line-strong)}
+.lum-rang{display:grid;grid-template-columns:repeat(3,34px);gap:3px}
+.lum-z{text-align:center;font-size:var(--fs-xs);font-weight:700;color:var(--txt);font-variant-numeric:tabular-nums}
+.lum-z.srv{color:var(--accent-ink)}
+.lum-lib{font-size:10px;font-weight:700;color:var(--txt-dim)}
 .court-panel{padding:var(--s2) var(--gutter);background:var(--bg);border-bottom:1px solid var(--surface);flex-shrink:0;max-height:58vh;overflow-y:auto}
 .court-panel .cp-lbl{font-size:var(--fs-2xs);font-weight:800;color:var(--txt-faint);letter-spacing:.6px;text-transform:uppercase;margin:var(--s1) 0}
 .court-panel .cp-lbl+.court-toggle-grid{margin-top:0}
@@ -1549,7 +1596,7 @@ button.se-membre{cursor:pointer}
    sélectionneur · soumissions). Toute référence à une joueuse passe
    par un identifiant stable (playerId), jamais par un index.
    ══════════════════════════════════════════════════════════════ */
-var APP_VERSION = "7.28.0";
+var APP_VERSION = "7.29.0";
 
 /* ─── Constantes métier ─────────────────────────────────────── */
 var POSITIONS=[{key:"ALL",label:"Toutes"},{key:"NONE",label:"—"},{key:"S",label:"S"},{key:"OH",label:"OH"},{key:"OPP",label:"OPP"},{key:"MB",label:"MB"},{key:"L",label:"L"}];
@@ -4984,6 +5031,13 @@ function avecSousEquipe(dest,src){
   if(src&&typeof src.terrain==="string"&&src.terrain)dest.terrain=src.terrain;
   return dest;
 }
+/* Les relais d'un set (v7.29) : chaque terrain qui y entre, et le score
+   à son entrée — un nombre, ou null quand on ne l'a pas noté. */
+function normRelais(l){
+  function n(v){return (typeof v==="number"&&isFinite(v)&&v>=0)?Math.min(99,Math.round(v)):null}
+  return (Array.isArray(l)?l:[]).filter(function(r){return r&&typeof r==="object"&&typeof r.t==="string"})
+    .map(function(r){var u=n(r.us),t=n(r.them);return {t:r.t,us:(u==null||t==null)?null:u,them:(u==null||t==null)?null:t}});
+}
 /* Les terrains d'un match : qui était sur le terrain quand on a relevé,
    et le line-up nommé qu'il formait. Un terrain sans athlète, ou sans
    identifiant, ne dirait rien. */
@@ -5052,7 +5106,7 @@ function normalizeSquad(sq,knownPlayers){
         return {index:i,
           entries:((s&&s.entries)||[]).filter(function(x){return x&&x.playerId})
             .map(function(x){return avecSousEquipe({playerId:x.playerId,stats:normStats(x.stats)},x)}),
-          us:0,them:0,reconciled:!!(s&&s.reconciled)};
+          us:0,them:0,reconciled:!!(s&&s.reconciled),relais:normRelais(s&&s.relais)};
       }),
       splitAt:se.splitAt||null,
       terrains:normTerrains(se.terrains),
@@ -7301,7 +7355,12 @@ function mergeDB(inc){
     sq.lineup=sq.lineup.map(rp);
     sq.subteams.forEach(function(st){
       st.playerIds=st.playerIds.map(rp);
-      (st.lineups||[]).forEach(function(l){l.playerIds=(l.playerIds||[]).map(rp)});
+      (st.lineups||[]).forEach(function(l){
+        l.playerIds=(l.playerIds||[]).map(rp);
+        if(l.positions&&typeof l.positions==="object")
+          Object.keys(l.positions).forEach(function(z){l.positions[z]=rp(l.positions[z])});
+        if(l.libero)l.libero=rp(l.libero);
+      });
       /* Rôles et numéros de maillot sont rangés par athlète : leurs clés
          se remappent comme le reste, sinon ils tombent au premier
          passage de normSubteams. */
@@ -11138,6 +11197,31 @@ function tousLineups(sq){
   });
   return out;
 }
+/* ── Un line-up sur le terrain (v7.29) ──────────────────────────────
+   Chaque athlète d'un line-up peut recevoir sa ZONE de départ : 1 à 6,
+   vues depuis notre fond de terrain, filet en haut — 4 3 2 devant,
+   5 6 1 derrière ; la zone 1 sert. La libéro se tient hors des zones.
+   `positions` : {zone: pid} ; `libero` : pid ou "". L'équipe tourne
+   dans le sens des aiguilles d'une montre : à chaque rotation, la zone
+   2 passe en 1, la 1 en 6, la 6 en 5… */
+var ZONES=["1","2","3","4","5","6"],ZONES_AV=["4","3","2"],ZONES_AR=["5","6","1"];
+function positionsDe(lu){return (lu&&lu.positions&&typeof lu.positions==="object")?lu.positions:{}}
+function lineupPositionne(lu){var p=positionsDe(lu);return ZONES.some(function(z){return !!p[z]})}
+function zoneTournee(z,r){var n=parseInt(z,10);return String((((n-1-(r||0))%6)+6)%6+1)}
+function positionsTournees(pos,r){
+  var o={};ZONES.forEach(function(z){if(pos[z])o[zoneTournee(z,r)]=pos[z]});return o;
+}
+/* Le line-up nommé qui est sur le terrain, s'il y en a un — celui dont
+   la puce est allumée dans la rangée « Groupes ». */
+function lineupSurTerrain(sq){
+  var pids=(sq&&sq.lineup)||[];
+  if(!pids.length)return null;
+  var actives=sousEquipesActives(sq),r=null;
+  tousLineups(sq).slice().sort(function(a,b){
+    return (actives.indexOf(a.st)===-1?1:0)-(actives.indexOf(b.st)===-1?1:0);
+  }).forEach(function(x){if(!r&&memesIds(idsDispoSaisie(sq,x.lu.playerIds),pids))r=x});
+  return r;
+}
 function lineupParId(sq,id){
   var l=tousLineups(sq);
   for(var i=0;i<l.length;i++)if(l[i].lu.id===id)return l[i];
@@ -11173,6 +11257,122 @@ function terrainDeSaisie(sq,se){
   while(se.terrains.some(function(t){return t.id===id}))id+="b";
   se.terrains.push({id:id,pids:pids,lu:lu});
   return id;
+}
+/* ── Le score à chaque changement (v7.29) ──────────────────────────
+   Un set se partage entre les line-ups qui s'y succèdent. Pour dire le
+   score d'un line-up, il faut savoir à quel score chacun est entré :
+   chaque set tient ses RELAIS — {t, us, them}, le terrain qui entre et
+   le score à son entrée. Le premier est le début du set (0–0) ; chaque
+   changement dans la rangée « Groupes » ou le panneau du terrain en
+   ajoute un, et la feuille demande alors le score — sans bloquer la
+   saisie. Un PASSAGE va d'un relais au suivant, ou à la fin du set : son
+   score est l'écart entre ses deux bouts. Un relais sans score noté
+   laisse ses deux passages sans score : on ne le devine pas.
+
+   On ne note que dans le set qui se joue — le dernier d'un match en
+   cours, ouvert sur la feuille. Corriger un match fini ne crée aucun
+   relais. Une composition faite athlète par athlète (sortir l'une,
+   faire entrer l'autre) ne fait qu'UN changement : tant que son score
+   n'est pas noté, il prend la composition suivante — ou s'efface si
+   l'on revient au terrain d'avant. */
+function setDuJeu(sq,se){
+  if(!se||!se.live||!sessionIsSplit(se)||!state.feuille||state.feuille.seId!==se.id)return -1;
+  var i=state.feuille.idx;
+  return (i>=0&&i===setOuvert(se))?i:-1;
+}
+function noterTerrain(sq,se){
+  var i=setDuJeu(sq,se);if(i<0)return;
+  var b=se.sets[i],T=terrainDeSaisie(sq,se),sc=scoreSet(se,i);
+  if(!Array.isArray(b.relais))b.relais=[];
+  var R=b.relais;
+  var att=state.relaisAttente,enAttente=!!att&&att.seId===se.id&&att.idx===i;
+  /* Rien n'est encore joué dans ce set : qui est sur le terrain le
+     commence, à 0–0. */
+  if(!gestesBloc(se,i)&&!(sc.us||sc.them)){
+    b.relais=[{t:T,us:0,them:0}];
+    if(enAttente)state.relaisAttente=null;
+    return;
+  }
+  /* Un set commencé sans relais (avant la v7.29, ou relevé en retard) :
+     ce terrain le prend au score où l'on en est. */
+  if(!R.length){R.push({t:T,us:sc.us,them:sc.them});return}
+  var der=R[R.length-1];
+  if(der.t===T)return;
+  /* On compose encore : rien n'a été relevé depuis le changement qui
+     attend son score. Il prend la nouvelle composition — ou s'efface si
+     l'on revient au terrain d'avant. Un geste relevé entre-temps en a
+     fait un vrai changement : il reste, sans score, et un autre suit. */
+  if(enAttente&&att.k===R.length-1&&der.us==null&&gestesBloc(se,i)===att.g){
+    if(R.length>=2&&R[R.length-2].t===T){R.pop();state.relaisAttente=null;state.relaisBrouillon=null}
+    else der.t=T;
+    return;
+  }
+  R.push({t:T,us:null,them:null});
+  state.relaisAttente={seId:se.id,idx:i,k:R.length-1,g:gestesBloc(se,i)};
+  state.relaisBrouillon=null;
+}
+/* Après un changement fait dans la rangée « Groupes » ou le panneau du
+   terrain : le noter dans le set qui se joue. */
+function apresChangementTerrain(sq){
+  var se=sq?feuilleCourante(sq):null;
+  if(se)noterTerrain(sq,se);
+}
+/* Les passages d'un set : chaque terrain, du score où il est entré à
+   celui où le suivant est entré — ou à la fin du set (le score du set,
+   tant qu'il se joue). `connu` : les deux bouts sont notés. */
+function passagesDuSet(se,i){
+  var b=se&&se.sets&&se.sets[i];
+  if(!b||b.reconciled||!Array.isArray(b.relais)||!b.relais.length)return [];
+  var R=b.relais,fin=scoreSet(se,i),finConnu=setJoue(fin);
+  return R.map(function(r,k){
+    var n=R[k+1];
+    var au=n?n.us:(finConnu?fin.us:null),at=n?n.them:(finConnu?fin.them:null);
+    var connu=r.us!=null&&r.them!=null&&au!=null&&at!=null&&au>=r.us&&at>=r.them;
+    return {t:r.t,k:k,de:{us:r.us,them:r.them},a:{us:au,them:at},connu:connu,
+      us:connu?au-r.us:0,them:connu?at-r.them:0};
+  });
+}
+function fmtScore(x){return (x&&x.us!=null&&x.them!=null)?x.us+"–"+x.them:"?"}
+/* La question du changement, dans la feuille, sous la rangée du
+   terrain. Elle ne bloque rien : on relève, et on répond quand on peut. */
+function questionRelais(sq){
+  var a=state.relaisAttente;if(!a)return null;
+  var se=feuilleCourante(sq);
+  if(!se||se.id!==a.seId){return null}
+  var b=se.sets[a.idx],r=b&&b.relais&&b.relais[a.k];
+  if(!r||r.us!=null||setDuJeu(sq,se)!==a.idx){state.relaisAttente=null;return null}
+  var prec=b.relais[a.k-1],sc=scoreSet(se,a.idx);
+  var g=r.t?groupeTerrain(sq,se,r.t):null,gp=prec&&prec.t?groupeTerrain(sq,se,prec.t):null;
+  var cle=se.id+"|"+a.idx+"|"+a.k,d=state.relaisBrouillon;
+  if(!d||d.cle!==cle){
+    var u=Math.max(sc.us,(prec&&prec.us)||0),t=Math.max(sc.them,(prec&&prec.them)||0);
+    d=state.relaisBrouillon={cle:cle,sc:{us:String(u),them:String(t)}};
+  }
+  var lbl=(g?"« "+g.label+" »":"Toutes")+" entre"+(gp?" — « "+gp.label+" » sort":(prec&&!prec.t?" — « Toutes » sort":""));
+  function fermer(){state.relaisAttente=null;state.relaisBrouillon=null}
+  var noter=null;
+  function majNoter(){if(noter){var x=lireScore(d.sc);noter.textContent="Noter "+x.us+"–"+x.them}}
+  return h("div",{className:"relais-q",role:"group","aria-label":"Score au changement"},
+    h("div",{className:"rq-txt"},h("b",null,"🏐 Changement"),h("span",null," · "+lbl+". À quel score ?")),
+    editeurScore(d.sc,majNoter,"Score au changement",{auto:false}),
+    h("div",{className:"btn-row rq-btns"},
+      h("button",{className:"btn btn-ghost sm",type:"button","aria-label":"Laisser ce changement sans score",
+        onclick:function(){fermer();scheduleAutoSave();
+          showToast("Changement sans score : le score de ce line-up restera incomplet",{tone:"warn"});render()}},"Sans score"),
+      noter=h("button",{className:"btn btn-primary sm",type:"button","aria-label":"Noter le score du changement",
+        onclick:function(){
+          var x=lireScore(d.sc);
+          if(prec&&prec.us!=null&&(x.us<prec.us||x.them<prec.them)){
+            showToast("⚠️ Le score ne recule pas : le changement d'avant était à "+fmtScore(prec),{tone:"warn"});return}
+          pushUndoMatch("Score du changement",sq,se);
+          r.us=x.us;r.them=x.them;
+          /* Le score du set suit : la bande le montre, et le passage
+             suivant en part. */
+          if(x.us>sc.us||x.them>sc.them)poserScore(se,a.idx,Math.max(x.us,sc.us),Math.max(x.them,sc.them));
+          fermer();scheduleAutoSave();
+          showToast("🏐 Changement noté à "+x.us+"–"+x.them,{tone:"ok",action:{label:"Annuler",onclick:doUndo}});
+          render();
+        }},"Noter "+lireScore(d.sc).us+"–"+lireScore(d.sc).them)));
 }
 /* Le GROUPE de lecture d'un terrain : {cle, label, sous, pids}.
      · un line-up nommé — celui qu'il formait à la saisie, ou, pour une
@@ -11624,7 +11824,7 @@ function colonnesStats(fam){
    se divise pas, un compteur oui ; « % » ne vaut que pour les compteurs
    d'une famille, rapportés à son total. */
 function valeurCellule(c,st,jeu,mode,fam){
-  var v=c.val(st);
+  var v=c.val(st,jeu);
   if(c.eff||v==null)return v;
   if(mode==="match")return (jeu&&jeu.matchs)?v/jeu.matchs:null;
   if(mode==="set")return (jeu&&jeu.sets)?v/jeu.sets:null;
@@ -11634,6 +11834,10 @@ function valeurCellule(c,st,jeu,mode,fam){
 function fmtCellule(c,v,mode){
   if(v==null)return "—";
   if(c.eff)return fmtEff(v);
+  if(c.signe){
+    var t=(mode==="match"||mode==="set")?(Math.round(v*10)/10).toFixed(1):String(Math.round(v));
+    return (v>0?"+":(v<0?"−":"±"))+t.replace("-","");
+  }
   if(mode==="pct"&&c.part)return Math.round(v)+" %";
   if(mode==="match"||mode==="set")return (Math.round(v*10)/10).toFixed(1);
   return String(v);
@@ -11655,7 +11859,7 @@ function volCellule(c,st,jeu,mode){
    tableau et son export ne peuvent pas ranger différemment. */
 function ordreTableau(lignes,opts){
   opts=opts||{};
-  var fam=opts.fam||familleLue(),mode=opts.mode||"total",cols=colonnesStats(fam),cle=opts.cle||"t";
+  var fam=opts.fam||familleLue(),mode=opts.mode||"total",cols=(opts.colsAvant||[]).concat(colonnesStats(fam)),cle=opts.cle||"t";
   if(!state.tabTri)state.tabTri={};
   var tri=opts.triable===false?null:state.tabTri[cle]||null;
   var col=tri?cols.filter(function(c){return c.key===tri.key})[0]:null;
@@ -11737,6 +11941,7 @@ function tableauStats(lignes,opts){
           return h("td",{className:"st-eff"+(v==null?" nul":(v>0?" pos":(v<0?" neg":"")))},
             fmtCellule(c,v,mode),vol?h("span",{className:"st-vol"},vol):null);
         }
+        if(c.signe)return h("td",{className:"st-eff"+(v==null?" nul":(v>0?" pos":(v<0?" neg":"")))},fmtCellule(c,v,mode));
         return h("td",{className:v?"":"nul"},fmtCellule(c,v,mode));
       }));
   });
@@ -11897,13 +12102,13 @@ function roleGeste(key){
 /* Une famille — ou « tout » — en table : les colonnes du tableau, dans
    le mode voulu. En « tout », le volume de chaque famille suit son
    efficacité, comme à l'écran où il se lit dessous. */
-function xpTableFam(sq,lignes,fam,mode,titre){
-  var cols=colonnesStats(fam),moy=mode==="match"||mode==="set";
+function xpTableFam(sq,lignes,fam,mode,titre,colsAvant){
+  var cols=(colsAvant||[]).concat(colonnesStats(fam)),moy=mode==="match"||mode==="set";
   var suf=mode==="match"?" /match":(mode==="set"?" /set":"");
   var xc=[];
   cols.forEach(function(c){
     var pct=mode==="pct"&&c.part;
-    xc.push({t:c.lbl+(pct?" (%)":(c.eff?"":suf)),d:c.eff?2:(pct?0:(moy?1:0)),s:!!c.eff,u:pct?" %":"",
+    xc.push({t:c.lbl+(pct?" (%)":(c.eff?"":suf)),d:c.eff?2:(pct?0:(moy?1:0)),s:!!(c.eff||c.signe),u:pct?" %":"",
       val:function(l){return valeurCellule(c,l.stats,l.jeu,mode,fam)}});
     if(c.vol)xc.push({t:c.lbl+" gestes"+suf,d:moy?1:0,csv:true,val:function(l){
       var v=c.vol(l.stats);
@@ -12140,8 +12345,13 @@ function xpEntete(sq,scope,src){
   if(jours.length)faits.push(jours[0]===jours[jours.length-1]?fmtShortDay(jours[0])
     :"du "+fmtShortDay(jours[0])+" au "+fmtShortDay(jours[jours.length-1]));
   if(scope.niveau!=="set"&&scope.niveau!=="match")faits.push(plural(scope.lues.length,entr?"séance":"match"));
-  /* Un line-up n'a pas de score (voir « Par line-up ») : l'en-tête ne
-     lui en prête pas. */
+  /* Un line-up n'a ni bilan ni sets gagnés (voir « Par line-up ») : son
+     score, s'il a été noté aux changements. */
+  if(!entr&&scope.lineup){
+    var lusX=lineupsDuPerimetre(sq,scope),gX=null;
+    lusX.groupes.concat(lusX.sans?[lusX.sans]:[]).forEach(function(g){if(g.cle===scope.lineup)gX=g});
+    if(gX&&gX.sc.n)faits.push("score "+gX.sc.p+"–"+gX.sc.c+(gX.sc.x?" ("+plural(gX.sc.x,"passage")+" sans score)":""));
+  }
   if(!entr&&scope.niveau!=="set"&&!scope.lineup){
     var b=bilanPerimetre(scope),n=b.win+b.loss+b.draw;
     if(scope.niveau==="match"&&scope.sessions[0])faits.push(xpScoreMatch(scope.sessions[0]));
@@ -12389,10 +12599,20 @@ function lineupsDuPerimetre(sq,scope){
     var cle=g?g.cle:SANS_LINEUP;
     if(!par[cle]){
       par[cle]={cle:cle,label:g?g.label:"Sans line-up",sous:g?g.sous:"« Toutes », ou avant la v7.28",
-        stats:emptyS(),m:{},s:{},extra:0};
+        stats:emptyS(),m:{},s:{},extra:0,sc:{p:0,c:0,n:0,x:0}};
       ordre.push(cle);
     }
     return par[cle];
+  }
+  /* Le score de chaque passage va à son line-up (v7.29). Lu par
+     sous-équipe, un set où elle n'a rien relevé n'est pas le sien. */
+  function passer(se,i){
+    var src=se._src||se;
+    if(se._proj&&!se._muet&&se.sets&&se.sets[i]&&!(se.sets[i].entries||[]).length)return;
+    passagesDuSet(src,i).forEach(function(ps){
+      var o=grp(ps.t?groupeTerrain(sq,src,ps.t):null);
+      if(ps.connu){o.sc.p+=ps.us;o.sc.c+=ps.them;o.sc.n++}else o.sc.x++;
+    });
   }
   function compter(se,x,cleSet){
     var st=normStats(x.stats);
@@ -12406,11 +12626,13 @@ function lineupsDuPerimetre(sq,scope){
     if(base.lue){
       var b=setsOfSession(base.lue)[base.setIdx];
       ((b&&b.entries)||[]).forEach(function(x){compter(base.lue,x,"s")});
+      if(sessionIsSplit(base.lue))passer(base.lue,base.setIdx);
     }
   } else base.lues.forEach(function(se){
     if(sessionIsSplit(se)){
       se.sets.forEach(function(b,i){
         (b.entries||[]).forEach(function(x){compter(se,x,b.reconciled?null:se.id+"#"+i)});
+        if(!b.reconciled)passer(se,i);
       });
     } else {
       var avant=par[SANS_LINEUP]&&par[SANS_LINEUP].m[se.id];
@@ -12421,17 +12643,35 @@ function lineupsDuPerimetre(sq,scope){
     }
   });
   var equipe={stats:scopeTeamStats(base,null),jeu:jeuDuPerimetre(base,null)};
+  /* L'équipe : le score des sets eux-mêmes — la vérité dont les
+     passages notés sont des parts. */
+  var bE=base.setIdx!=null?null:bilanPerimetre(base);
+  if(base.setIdx!=null&&base.lue){var sE=scoreSet(base.lue,base.setIdx);bE={ptsP:sE.us,ptsC:sE.them,scores:setJoue(sE)?1:0}}
+  equipe.jeu.score=(bE&&bE.scores)?{p:bE.ptsP,c:bE.ptsC,n:1,x:0}:null;
   var tous=ordre.map(function(k){
     var o=par[k];
     o.jeu=base.setIdx!=null?{matchs:1,sets:1}:{matchs:Object.keys(o.m).length,sets:Object.keys(o.s).length+o.extra};
+    o.jeu.score=o.sc.n?o.sc:null;
     return o;
   });
   function rang(o){return o.cle===SANS_LINEUP?2:(o.cle.indexOf("lu:")===0?0:1)}
   tous.sort(function(a,b){return rang(a)-rang(b)||sumStats(b.stats)-sumStats(a.stats)});
-  return {base:sumStats(equipe.stats)?base:null,equipe:equipe,
+  var auMoinsUn=tous.some(function(o){return o.sc.n||o.sc.x});
+  return {base:(sumStats(equipe.stats)||auMoinsUn)?base:null,equipe:equipe,score:auMoinsUn,
     groupes:tous.filter(function(o){return o.cle!==SANS_LINEUP}),
     sans:tous.filter(function(o){return o.cle===SANS_LINEUP})[0]||null};
 }
+/* Le score d'un line-up, en tête de la comparaison : les points marqués
+   et encaissés pendant qu'il était sur le terrain, et l'écart. « — » :
+   aucun de ses passages n'a de score noté. Divisés « / match » ou
+   « / set » comme le reste. */
+var COLS_SCORE=[
+  {key:"sc_p",lbl:"Pts +",color:"var(--ok-ink)",titre:"Points marqués pendant que le line-up était sur le terrain",
+    val:function(st,jeu){return (jeu&&jeu.score)?jeu.score.p:null}},
+  {key:"sc_c",lbl:"Pts −",color:"var(--danger-ink)",titre:"Points encaissés pendant que le line-up était sur le terrain",
+    val:function(st,jeu){return (jeu&&jeu.score)?jeu.score.c:null}},
+  {key:"sc_e",lbl:"+/−",signe:true,titre:"Écart : points marqués moins points encaissés",
+    val:function(st,jeu){return (jeu&&jeu.score)?jeu.score.p-jeu.score.c:null}}];
 /* Les lignes du tableau des line-ups, dans la forme de tableauStats. */
 function lignesLineups(sq,scope,lus){
   var entr=perimetreEntrainement(sq,scope),unite=entr?"séance":"match",lu=lineupLu(sq),nomSE=nomSelectionSE(sq);
@@ -12440,7 +12680,8 @@ function lignesLineups(sq,scope,lus){
   lus.groupes.concat(lus.sans?[lus.sans]:[]).forEach(function(g){
     out.push({id:"lu-"+g.cle,label:(g.cle===lu?"● ":"")+g.label,nom:g.label,sousTxt:g.sous,
       sub:[g.sous,scope.niveau!=="set"&&g.jeu.matchs>1?plural(g.jeu.matchs,unite):"",
-        scope.niveau!=="set"&&g.jeu.sets?plural(g.jeu.sets,"set"):""].filter(Boolean).join(" · "),
+        scope.niveau!=="set"&&g.jeu.sets?plural(g.jeu.sets,"set"):"",
+        g.sc.x?plural(g.sc.x,"passage")+" sans score":""].filter(Boolean).join(" · "),
       stats:g.stats,jeu:g.jeu,
       onclick:function(){choisirLineupLu(sq,g.cle);state.statVue="tableau";saveUI();render()}});
   });
@@ -12460,11 +12701,14 @@ function blocLineups(sq,scope,src,lus){
   wrap.appendChild(pastillesFamille());
   if(modes.length>1)wrap.appendChild(h("div",{className:"st-ctrl"},segmented({label:"Valeurs",value:mode,options:modes,
     onpick:function(v){state.statMode=v;render()}})));
-  wrap.appendChild(tableauStats(lignesLineups(sq,scope,lus),{cle:"lineups-"+src,mode:mode,fam:fam,tete:"Line-up",masquerVides:true}));
+  var entrL=perimetreEntrainement(sq,scope);
+  wrap.appendChild(tableauStats(lignesLineups(sq,scope,lus),{cle:"lineups-"+src,mode:mode,fam:fam,tete:"Line-up",
+    colsAvant:entrL?[]:COLS_SCORE}));
   wrap.appendChild(h("div",{className:"muted st-leg"},
-    "Chaque geste appartient au line-up sur le terrain quand il a été relevé. « / match » et « / set » divisent "+
-    "par ce que chaque line-up a joué. Pas de score par line-up : un set se partage dès le premier changement. "+
-    "Touchez un line-up pour ne lire que lui."));
+    "Chaque geste appartient au line-up sur le terrain quand il a été relevé. "+
+    (entrL?"":"« Pts + », « Pts − » : le score pendant qu'il était sur le terrain, d'après le score noté à chaque changement — "+
+      "un changement sans score laisse ses passages sans score. ")+
+    "« / match » et « / set » divisent par ce que chaque line-up a joué. Touchez un line-up pour ne lire que lui."));
   wrap.appendChild(h("div",{className:"btn-row",style:{marginTop:"var(--s2)"}},
     h("button",{className:"btn btn-ghost xs st-csv",type:"button","aria-label":"Exporter la comparaison des line-ups",
       onclick:function(){ouvrirExportStats(src)}},
@@ -12485,10 +12729,10 @@ function barreLineupLu(sq){
 /* L'export de la comparaison : les lignes et le tri de l'écran. */
 function xpLineups(sq,scope,src){
   var lus=lineupsDuPerimetre(sq,scope),fam=familleLue(),mode=modeLu(lus.base||scope,fam);
-  var L=lignesLineups(sq,scope,lus);
-  var o=ordreTableau(L,{cle:"lineups-"+src,fam:fam,mode:mode,masquerVides:true});
+  var L=lignesLineups(sq,scope,lus),avant=perimetreEntrainement(sq,scope)?[]:COLS_SCORE;
+  var o=ordreTableau(L,{cle:"lineups-"+src,fam:fam,mode:mode,colsAvant:avant});
   var rangs=o.fixes.concat(o.autres);
-  var t=xpTableFam(sq,rangs,fam,mode,"Par line-up — "+(fam==="tout"?"Tout compilé":FAM_UN[fam])+XP_MODE[mode]);
+  var t=xpTableFam(sq,rangs,fam,mode,"Par line-up — "+(fam==="tout"?"Tout compilé":FAM_UN[fam])+XP_MODE[mode],avant);
   t.cols=[{t:"Line-up",g:true},{t:"Sous-équipe ou composition",g:true}].concat(t.cols.slice(3));
   t.rows=t.rows.map(function(r,i){var l=rangs[i];return [l.nom||l.label,l.fixe?"":(l.sousTxt||"")].concat(r.slice(3))});
   return {fichier:"lineups-"+xpNom(sq,scope)+"-"+(fam==="tout"?"compile":fam)+(mode==="total"?"":"-"+mode),
@@ -13241,19 +13485,22 @@ function evKpis(sq,scope,max){
   var per=null,st=scopeTeamStats(scope,per),tuiles=[];
   var training=scope.sessions.length&&scope.sessions.every(function(se){var ev=eventOf(sq,se);return ev&&ev.kind==="training"});
   function ton(e){return e==null?"":(e>0?"pos":(e<0?"neg":""))}
-  /* Lu par line-up (v7.28), le périmètre n'a pas de score : un set se
-     partage d'ordinaire entre deux line-ups — un changement, une
-     rotation —, et lui prêter les points, le set ou la victoire serait
-     affirmer ce qu'on ne sait pas. On dit ce qu'il a joué, et ce qu'il y
-     a fait. */
+  /* Lu par line-up, le périmètre n'a ni victoire ni set gagné : un set
+     se partage entre les line-ups qui s'y succèdent. Il a un SCORE
+     (v7.29) : les points marqués et encaissés pendant qu'il était sur le
+     terrain, d'après le score noté à chaque changement — et rien de
+     plus quand un changement n'a pas été noté. */
   if(scope.lineup){
     var jL=jeuDuPerimetre(scope,null);
-    if(scope.niveau==="set"){
-      tuiles.push(kpiMini("Gestes",String(sumStats(st)),"sous ce line-up"));
-      tuiles.push(kpiMini("Athlètes",String(scopePlayers(sq,scope,per).length),"avec un geste"));
-    } else {
-      tuiles.push(kpiMini(training?"Séances":"Matchs",String(jL.matchs),"sous ce line-up"));
-      tuiles.push(kpiMini("Sets",String(jL.sets),"où il a joué"));
+    if(scope.niveau==="set")tuiles.push(kpiMini("Gestes",String(sumStats(st)),"sous ce line-up"));
+    else tuiles.push(kpiMini(training?"Séances":"Matchs",String(jL.matchs),plural(jL.sets,"set")+" joué"+(jL.sets>1?"s":"")));
+    if(!training){
+      var lusK=lineupsDuPerimetre(sq,scope),gK=null;
+      lusK.groupes.concat(lusK.sans?[lusK.sans]:[]).forEach(function(g){if(g.cle===scope.lineup)gK=g});
+      var scK=gK?gK.sc:{p:0,c:0,n:0,x:0},eK=scK.p-scK.c;
+      tuiles.push(kpiMini("Score",scK.n?scK.p+"–"+scK.c:"—",
+        scK.n?((eK>0?"+":"")+eK+" d'écart"+(scK.x?" · "+scK.x+" sans score":"")):(scK.x?"changements sans score":"non noté"),
+        scK.n?(eK>0?"pos":(eK<0?"neg":"")):""));
     }
     tuiles.push(kpiMini("Pts / fautes",sommeCles(st,PTS_KEYS)+" / "+sommeCles(st,FAUTE_KEYS),"directs"));
   } else if(scope.niveau==="set"&&scope.session){
@@ -13535,7 +13782,7 @@ function evChildren(sq,k){
   var p=evPath(),scope=evScope(sq,k);
   var wrap=h("div",null);
 
-  /* Niveau 3 — un set : le corriger. */
+  /* Niveau 3 — un set : le corriger, et lire ses passages. */
   if(p.setIdx!=null){
     var seS=scope.session;
     if(!seS)return null;
@@ -13545,6 +13792,19 @@ function evChildren(sq,k){
         onclick:function(){state.modalDraft=null;openModal("editmatch",seS.id)}},entrS?"ⓘ La séance":"ⓘ Match et scores"),
       setSupprimable(seS,scope.setIdx)?h("button",{className:"btn btn-danger-o sm",type:"button",
         onclick:function(){gesteSupprimerSet(sq,seS,scope.setIdx)}},"🗑️ Supprimer ce set"):null));
+    var PS=sessionIsSplit(seS)?passagesDuSet(seS,p.setIdx):[];
+    if(PS.length>1||(PS.length&&PS[0].t)){
+      wrap.appendChild(h("div",{className:"section-title"},"🏐 Line-ups du set"));
+      PS.forEach(function(ps){
+        var g=ps.t?groupeTerrain(sq,seS,ps.t):null;
+        wrap.appendChild(h("div",{className:"navRow nr-static"},
+          h("span",{className:"nr-ico","aria-hidden":"true"},"🏐"),
+          h("span",{className:"nr-body"},
+            h("span",{className:"nr-ttl"},g?g.label:"Toutes"),
+            h("span",{className:"nr-sub"},"de "+fmtScore(ps.de)+" à "+fmtScore(ps.a)+
+              (ps.connu?" · "+ps.us+"–"+ps.them+" ("+(ps.us-ps.them>0?"+":"")+(ps.us-ps.them)+")":" · score non noté")))));
+      });
+    }
     return wrap;
   }
 
@@ -15301,15 +15561,19 @@ function tableauBilanParties(sq){
      a joué dans chaque partie. */
   if(lu)return h("table",{className:"rc-tab rc-bilan"},
     h("thead",null,h("tr",null,h("th",{scope:"col"},"Partie"),h("th",{scope:"col"},"Joués"),
-      h("th",{scope:"col"},"Sets"),h("th",{scope:"col"},"Gestes"))),
+      h("th",{scope:"col"},"Sets"),h("th",{scope:"col"},"Score"))),
     h("tbody",null,lignes.map(function(L){
-      var sc=mkScope("",L.ses,null,null,"tout"),j=jeuDuPerimetre(sc,null),g=sumStats(scopeTeamStats(sc,per));
+      var sc=mkScope("",L.ses,null,null,"tout"),j=jeuDuPerimetre(sc,null);
+      var lusP=lineupsDuPerimetre(sq,sc),gP=null;
+      lusP.groupes.concat(lusP.sans?[lusP.sans]:[]).forEach(function(g){if(g.cle===lu)gP=g});
+      var sP=gP&&gP.sc.n?gP.sc:null,eP=sP?sP.p-sP.c:0;
       var tr=h("tr",null,h("th",{scope:"row"},h("button",{className:"rc-porte",type:"button","aria-label":"Ouvrir "+L.lbl.replace(/^\S+\s/,"")},
           h("span",{className:"rc-pl"},L.lbl),
           h("span",{className:"rc-pn"},plural(L.ses.length,L.entr?"séance":"match")+" ›"))),
         h("td",{className:j.matchs?"":"rc-muet"},String(j.matchs)),
         h("td",{className:j.sets?"":"rc-muet"},String(j.sets)),
-        h("td",{className:g?"":"rc-muet"},String(g)));
+        L.entr?h("td",{className:"rc-muet"},"—"):h("td",{className:sP?(eP>0?"pos":(eP<0?"neg":"")):"rc-muet"},sP?sP.p+"–"+sP.c:"—",
+          sP?h("span",{className:"rc-ec"},(eP>0?"+":"")+eP):null));
       tr.addEventListener("click",function(){state.evPath=null;L.aller()});
       return tr;
     })));
@@ -19026,6 +19290,15 @@ function normSubteams(sq){
       var vus={};
       l.playerIds=(l.playerIds||[]).filter(function(pid){
         if(vus[pid]||st.playerIds.indexOf(pid)===-1)return false;vus[pid]=1;return true;});
+      /* Ses positions sur le terrain (v7.29) : une zone par athlète du
+         line-up, une athlète par zone ; la libéro hors des zones. */
+      var pos=(l.positions&&typeof l.positions==="object")?l.positions:{},p2={},placees={};
+      ZONES.forEach(function(z){
+        var pid=pos[z];
+        if(typeof pid==="string"&&vus[pid]&&!placees[pid]){p2[z]=pid;placees[pid]=1}
+      });
+      l.positions=p2;
+      l.libero=(typeof l.libero==="string"&&vus[l.libero]&&!placees[l.libero])?l.libero:"";
     });
   });
 }
@@ -19328,7 +19601,73 @@ function ouvrirAjoutAthletes(st){
 }
 function ouvrirLineup(st,lu,preselection){
   state.modalSel=lu?lu.playerIds.slice():(preselection||[]).filter(function(pid){return st.playerIds.indexOf(pid)!==-1});
+  /* Le terrain se compose dans un brouillon : rien ne bouge tant qu'on
+     n'a pas enregistré. Un objet, non des chaînes : refermer ne demande
+     pas d'abandonner une saisie. */
+  state.modalDraft={terrain:{pos:Object.assign({},positionsDe(lu)),lib:(lu&&lu.libero)||""}};
   openModal("lineup",st.id+"|"+(lu?lu.id:""),lu?lu.name:"");
+}
+/* Le terrain d'un line-up, à composer : six zones et la libéro. Une
+   athlète choisie dans une zone quitte celle qu'elle occupait, et celle
+   qu'elle remplace prend sa place — on échange, on ne perd personne.
+   « ↻ Tourner » fait passer l'équipe à la rotation suivante. */
+function editeurTerrain(team,st,d){
+  var ids=state.modalSel.filter(function(pid){return st.playerIds.indexOf(pid)!==-1});
+  ids=trierParNumero(team,ids,st);
+  ZONES.forEach(function(z){if(d.pos[z]&&ids.indexOf(d.pos[z])===-1)delete d.pos[z]});
+  if(d.lib&&ids.indexOf(d.lib)===-1)d.lib="";
+  function zoneDe(pid){var r="";ZONES.forEach(function(z){if(d.pos[z]===pid)r=z});return r}
+  function poser(z,pid){
+    var avant=z==="L"?d.lib:(d.pos[z]||"");
+    if(pid===avant)return;
+    var depuis=pid?(d.lib===pid?"L":zoneDe(pid)):"";
+    if(depuis==="L")d.lib=avant||"";
+    else if(depuis){if(avant)d.pos[depuis]=avant;else delete d.pos[depuis]}
+    if(z==="L")d.lib=pid||"";
+    else if(pid)d.pos[z]=pid;else delete d.pos[z];
+    render();
+  }
+  function menu(z,libelle){
+    var sel=h("select",{className:"luc-sel","aria-label":libelle},
+      h("option",{value:""},"—"),
+      ids.map(function(pid){return h("option",{value:pid},libelleAthlete(team,pid,st))}));
+    sel.value=(z==="L"?d.lib:d.pos[z])||"";
+    sel.addEventListener("change",function(e){poser(z,e.target.value)});
+    return sel;
+  }
+  function zone(z){
+    return h("label",{className:"luc-zone"+(z==="1"?" srv":"")},
+      h("span",{className:"luc-z"},z==="1"?"1 · service":"Zone "+z),menu(z,"Zone "+z+(z==="1"?", au service":"")));
+  }
+  var n=ZONES.filter(function(z){return d.pos[z]}).length;
+  return h("div",{className:"lu-court"},
+    h("div",{className:"luc-tete"},
+      h("span",{className:"cp-lbl"},"Sur le terrain"+(n?" · "+n+"/6":"")),
+      h("button",{className:"btn btn-ghost xs",type:"button",disabled:!n,"aria-label":"Tourner : passer à la rotation suivante",
+        onclick:function(){d.pos=positionsTournees(d.pos,1);render()}},"↻ Tourner"),
+      n||d.lib?h("button",{className:"btn btn-ghost xs",type:"button","aria-label":"Vider le terrain",
+        onclick:function(){d.pos={};d.lib="";render()}},"Vider"):null),
+    h("div",{className:"luc-filet","aria-hidden":"true"},"Filet"),
+    h("div",{className:"luc-rang"},ZONES_AV.map(zone)),
+    h("div",{className:"luc-rang"},ZONES_AR.map(zone)),
+    h("label",{className:"luc-zone luc-lib"},h("span",{className:"luc-z"},"Libéro"),menu("L","Libéro")),
+    ids.length?null:h("div",{className:"muted"},"Choisissez d'abord ses athlètes, ci-dessus."));
+}
+/* Le terrain d'un line-up en petit : ses numéros à leurs zones. */
+function miniTerrain(team,st,lu){
+  if(!lineupPositionne(lu))return null;
+  var p=positionsDe(lu);
+  function c(z){
+    var pid=p[z],n=pid?numDansSousEquipe(team,pid,st):"";
+    return h("span",{className:"lum-z"+(z==="1"?" srv":""),title:"Zone "+z},pid?(n?"#"+n:shortName(playerById(pid))):"·");
+  }
+  var lib=lu.libero?numDansSousEquipe(team,lu.libero,st):"";
+  return h("div",{className:"lu-mini","aria-label":"Positions de départ : "+ZONES_AV.concat(ZONES_AR).map(function(z){
+      var pid=p[z];return "zone "+z+" "+(pid?shortName(playerById(pid)):"vide")}).join(", ")},
+    h("div",{className:"lum-filet","aria-hidden":"true"}),
+    h("div",{className:"lum-rang"},ZONES_AV.map(c)),
+    h("div",{className:"lum-rang"},ZONES_AR.map(c)),
+    lu.libero?h("div",{className:"lum-lib"},"L "+(lib?"#"+lib:shortName(playerById(lu.libero)))):null);
 }
 /* Une athlète dans une sous-équipe : son rôle, son numéro ICI, son
    retrait. Le rôle s'applique au toucher — il s'annule du bandeau. */
@@ -19630,7 +19969,8 @@ function renderSubteamsPane(squad){
             var r=roleDans(st,pid),sec=r&&r!=="principale";
             return h("span",{className:"badge se-membre"+(sec?" sec":"")},libelleAthlete(squad,pid,st),
               sec?h("span",{className:"se-role"},ROLES_SE[r].court):null);
-          }):h("span",{className:"muted"},"Vide"))));
+          }):h("span",{className:"muted"},"Vide")),
+        miniTerrain(squad,st,lu)));
     });
     c.appendChild(h("div",{className:"btn-row",style:{marginTop:"8px"}},
       h("button",{className:"btn btn-ghost sm",type:"button",disabled:ferme||!ids.length,
@@ -20412,7 +20752,10 @@ function majTotauxMatch(sq,se){
      « − » qui n'a rien retiré — ne reste pas dans le match. */
   if(Array.isArray(se.terrains)&&se.terrains.length){
     var util={};
-    se.sets.forEach(function(b){b.entries.forEach(function(x){if(x.terrain)util[x.terrain]=1})});
+    se.sets.forEach(function(b){
+      b.entries.forEach(function(x){if(x.terrain)util[x.terrain]=1});
+      (b.relais||[]).forEach(function(r){if(r.t)util[r.t]=1});
+    });
     se.terrains=se.terrains.filter(function(t){return util[t.id]});
   }
   refreshSetMirrors(se);
@@ -20790,10 +21133,15 @@ function accesFeuille(sq,se){
     ecrire:function(pid,key,v,geste){
       var p=playerById(pid);
       pushUndoMatch((p?shortName(p):"")+" · "+(STAT_LABEL[key]||key)+" "+geste,sq,se);
+      var avantQ=state.relaisAttente;
+      noterTerrain(sq,se);
       ecrireBloc(sq,se,idx,pid,key,v,seDeSaisie(sq,pid),terrainDeSaisie(sq,se));
       /* Un reste vidé disparaît : la feuille ne doit pas continuer
          d'écrire dans un bloc qui n'existe plus. */
       if(idx!==-1&&!se.sets[idx]){state.feuille.idx=idxFeuille(se,null);render()}
+      /* Un changement repéré au geste (le terrain a bougé sans qu'on
+         l'ait vu passer) : la question paraît. */
+      else if(state.relaisAttente&&state.relaisAttente!==avantQ)render();
       scheduleAutoSave();
     },
     /* Les chiffres de la bande et de la barre suivent le geste, sans
@@ -20938,19 +21286,27 @@ function renderQuickInput(team,acc){
   var pastilles={},prenoms={};
   filtered.forEach(function(p){var f=prenomPuce(p);prenoms[f]=(prenoms[f]||0)+1});
   function nomPuce(p){var f=prenomPuce(p);return prenoms[f]>1?shortName(playerById(p.id)):f}
-  var strip=h("div",{className:"player-strip","data-scroll-key":"player-strip",role:"group","aria-label":"Athlètes sur le terrain"},
-    filtered.map(function(p){
-      var n=acc.total(p.id);
-      pastilles[p.id]=h("span",{className:"chip-n","aria-hidden":"true"},n?String(n):"");
-      return h("button",{className:"player-chip"+(p.id===state.quickPlayer?" active":""),type:"button",
-        "aria-pressed":p.id===state.quickPlayer?"true":"false",
-        title:p.name+(p.position?" · "+p.position:""),
-        "aria-label":(p.number?"#"+p.number+" ":"")+p.name+(n?" — "+plural(n,"geste")+" relevé"+(n>1?"s":"")+" dans ce set":""),
-        onclick:function(){state.quickPlayer=p.id;render()}},
-        p.number?h("span",{className:"chip-num"},"#"+p.number):null,
-        h("span",{className:"chip-name"},nomPuce(p)),
-        pastilles[p.id]);
-    }));
+  function puce(p,zone){
+    var n=acc.total(p.id);
+    pastilles[p.id]=h("span",{className:"chip-n","aria-hidden":"true"},n?String(n):"");
+    return h("button",{className:"player-chip"+(p.id===state.quickPlayer?" active":""),type:"button",
+      "aria-pressed":p.id===state.quickPlayer?"true":"false",
+      title:p.name+(p.position?" · "+p.position:""),
+      "aria-label":(p.number?"#"+p.number+" ":"")+p.name+(zone?" — "+zone:"")+
+        (n?" — "+plural(n,"geste")+" relevé"+(n>1?"s":"")+" dans ce set":""),
+      onclick:function(){state.quickPlayer=p.id;render()}},
+      p.number?h("span",{className:"chip-num"},"#"+p.number):null,
+      h("span",{className:"chip-name"},nomPuce(p)),
+      pastilles[p.id]);
+  }
+  /* Un line-up positionné sur le terrain (v7.29) : ses athlètes à leurs
+     zones, filet en haut — on trouve « qui est en 4 » sans lire les
+     noms. « ↻ » suit les rotations du set ; c'est un repère pour la
+     saisie, rien ne s'enregistre. */
+  var luT=lineupSurTerrain(team);
+  var strip=(luT&&lineupPositionne(luT.lu))?terrainFeuille(team,luT,filtered,puce)
+    :h("div",{className:"player-strip","data-scroll-key":"player-strip",role:"group","aria-label":"Athlètes sur le terrain"},
+      filtered.map(function(p){return puce(p)}));
   /* Le panneau du terrain liste déjà les mêmes athlètes, en plus grand :
      la bande se retire tant qu'il est ouvert. */
   if(state.courtPanelOpen)strip=null;
@@ -20989,6 +21345,37 @@ function renderQuickInput(team,acc){
     h("div",{style:{fontSize:"14px"}},"Choisissez une athlète, puis touchez ses gestes"));
 
   return [renderCourtBar(team),strip,panel];
+}
+
+function terrainFeuille(team,luT,filtered,puce){
+  var lu=luT.lu;
+  if(!state.rotations)state.rotations={};
+  var r=state.rotations[lu.id]||0;
+  var pos=positionsTournees(positionsDe(lu),r),dispo={},placees={};
+  filtered.forEach(function(p){dispo[p.id]=p});
+  ZONES.forEach(function(z){if(pos[z])placees[pos[z]]=z});
+  function place(z){
+    var pid=pos[z];
+    return h("div",{className:"pc-zone"+(z==="1"?" srv":"")},
+      h("span",{className:"pc-z","aria-hidden":"true"},z),
+      (pid&&dispo[pid])?puce(dispo[pid],"zone "+z+(z==="1"?", au service":"")):h("span",{className:"pc-vide"},"—"));
+  }
+  var autres=filtered.filter(function(p){return !placees[p.id]});
+  return h("div",{className:"player-court","data-scroll-key":"player-court",role:"group",
+      "aria-label":"Sur le terrain : « "+lu.name+" », rotation "+(r+1)},
+    h("div",{className:"pc-filet"},
+      h("span",{className:"pc-nom"},lu.name+" · R"+(r+1)),
+      r?h("button",{className:"btn btn-ghost xs pc-btn",type:"button","aria-label":"Revenir aux positions de départ",
+        onclick:function(){state.rotations[lu.id]=0;render()}},"Départ"):null,
+      h("button",{className:"btn btn-ghost xs pc-btn",type:"button","aria-label":"Rotation suivante",
+        onclick:function(){state.rotations[lu.id]=(r+1)%6;render()}},"↻")),
+    h("div",{className:"pc-rang"},ZONES_AV.map(place)),
+    h("div",{className:"pc-rang"},ZONES_AR.map(place)),
+    autres.length?h("div",{className:"pc-autres"},autres.map(function(p){
+      return h("div",{className:"pc-zone"},
+        h("span",{className:"pc-z","aria-hidden":"true"},p.id===lu.libero?"L":""),
+        puce(p,p.id===lu.libero?"libéro":""));
+    })):null);
 }
 
 function renderGridInput(team,acc){
@@ -21167,6 +21554,7 @@ function renderCourtBar(team){
         /* Ce qu'on relève maintenant, c'est elle : ses gestes lui
            seront inscrits, remplaçantes comprises. */
         state.sousEquipe[team.id]=[stId];saveUI();
+        apresChangementTerrain(team);
         scheduleAutoSave();render();
       }},(sousTitre?"· ":"")+libelle+" ("+membres.length+")");
   }
@@ -21191,6 +21579,7 @@ function renderCourtBar(team){
     h("button",{className:"subteam-chip"+(allOn?" active":""),type:"button","aria-pressed":allOn?"true":"false",
       onclick:function(){team.lineup=[];
         if(state.sousEquipe){delete state.sousEquipe[team.id];saveUI()}
+        apresChangementTerrain(team);
         scheduleAutoSave();render()}},"Toutes ("+dispo.length+")"),
     puces,
     h("button",{className:"subteam-chip",type:"button",style:{borderStyle:"dashed",flexShrink:"0"},onclick:function(){
@@ -21209,7 +21598,8 @@ function renderCourtBar(team){
       });
       ouvrirLineup(cible,null,ids);
     }},team.subteams.length?"+ Line-up":"+ Sous-équipe"));
-  if(!ouvert)return groupesRow;
+  var question=questionRelais(team);
+  if(!ouvert)return question?h("div",{style:{display:"flex",flexDirection:"column",flexShrink:"0"}},groupesRow,question):groupesRow;
 
   function basculer(pid){
     if(allOn)team.lineup=dispoIds.slice();
@@ -21221,6 +21611,7 @@ function renderCourtBar(team){
       team.lineup.splice(i,1);
     } else team.lineup.push(pid);
     if(sameSet(team.lineup,dispoIds))team.lineup=[];
+    apresChangementTerrain(team);
     scheduleAutoSave();render();
   }
   function puceAthlete(p,hors){
@@ -21248,12 +21639,13 @@ function renderCourtBar(team){
     allOn?null:h("button",{className:"btn btn-ghost xs",type:"button",onclick:function(){
       team.lineup=[];
       if(state.sousEquipe){delete state.sousEquipe[team.id];saveUI()}
+      apresChangementTerrain(team);
       scheduleAutoSave();render();
     }},"Toutes sur le terrain"),
     h("button",{className:"btn btn-ghost xs",type:"button",onclick:function(){
       state.courtPanelOpen=false;render();
     }},"Fermer ▴")));
-  return h("div",{style:{display:"flex",flexDirection:"column",flexShrink:"0"}},groupesRow,panneau);
+  return h("div",{style:{display:"flex",flexDirection:"column",flexShrink:"0"}},groupesRow,panneau,question);
 }
 
 /* Deux bornes identiques feraient un set vide qu'on n'a pas voulu : on
@@ -21742,6 +22134,10 @@ function renderSetFeuilleModal(){
         :(courantB?"Toutes ses athlètes comptent pour « "+nomCourant+" », remplaçantes comprises."
           :"Chaque athlète compte pour sa sous-équipe principale.")));
   }
+  /* Ses changements de line-up (v7.29) : le score de chacun se corrige
+     ici ; un changement retiré rend ses points au line-up d'avant. */
+  if(!fin&&b.idx>=0&&!b.reste&&se.sets[b.idx]&&(se.sets[b.idx].relais||[]).length)
+    body.appendChild(relaisDuSet(sq,se,b.idx));
   if(b.idx===-1)body.appendChild(h("div",{className:"hint"},
     "Ce match n'a pas été relevé set par set : ses compteurs se corrigent sur le match entier. "+
     "Pour le découper en sets, page du match → Ventilation."));
@@ -21793,6 +22189,46 @@ function renderSetFeuilleModal(){
   return sheetShell({title:fin?"Fin du "+b.label.toLowerCase():b.label,buttons:boutons},body);
 }
 defModal("setfeuille",renderSetFeuilleModal);
+
+/* Les relais d'un set, dans sa fenêtre : qui est entré, à quel score,
+   et ce que chaque passage a donné. Le premier est le début du set. */
+function relaisDuSet(sq,se,i){
+  var b=se.sets[i],R=b.relais||[],P=passagesDuSet(se,i);
+  var wrap=h("div",{className:"field"},h("span",null,"🏐 Line-ups de ce set"));
+  R.forEach(function(r,k){
+    var g=r.t?groupeTerrain(sq,se,r.t):null,ps=P[k];
+    function champ(cle,lib){
+      var inp=h("input",{className:"set-in rl-in",inputmode:"numeric",maxlength:"2",value:r[cle]==null?"":String(r[cle]),
+        placeholder:"?","aria-label":(g?g.label:"Toutes")+" — "+lib+" à l'entrée"});
+      inp.addEventListener("change",function(e){
+        var v=cleanNum(e.target.value);
+        pushUndoMatch("Score d'un changement",sq,se);
+        var autre=cle==="us"?"them":"us";
+        if(v===""){r.us=null;r.them=null}
+        else {r[cle]=parseInt(v,10);if(r[autre]==null)r[autre]=0}
+        saveNow();render();
+      });
+      return inp;
+    }
+    wrap.appendChild(h("div",{className:"rl-ligne"},
+      h("div",{className:"rl-nom"},h("b",null,g?g.label:"Toutes"),
+        h("span",{className:"rl-sub"},k?"entre à":"commence le set à")),
+      k?h("div",{className:"rl-sc"},champ("us","nos points"),h("span",null,"–"),champ("them","leurs points"))
+        :h("div",{className:"rl-sc"},h("b",null,fmtScore(r))),
+      h("div",{className:"rl-pass"},ps&&ps.connu?(ps.us+"–"+ps.them):"—"),
+      k?h("button",{className:"btn btn-ghost xs",type:"button","aria-label":"Retirer ce changement",
+        onclick:function(){
+          pushUndoMatch("Changement retiré",sq,se);
+          R.splice(k,1);
+          if(state.relaisAttente&&state.relaisAttente.seId===se.id&&state.relaisAttente.idx===i)state.relaisAttente=null;
+          saveNow();render();
+          showToast("Changement retiré : ses points reviennent au line-up d'avant",{tone:"warn",action:{label:"Annuler",onclick:doUndo}});
+        }},"✕"):h("span",null)));
+  });
+  wrap.appendChild(h("div",{className:"muted"},"À droite, ce que chaque passage a donné : nos points – les leurs, "+
+    "jusqu'au changement suivant ou à la fin du set."));
+  return wrap;
+}
 
 /* ── Terminer le match ────────────────────────────────────────────── */
 function renderTerminerModal(){
@@ -25324,9 +25760,13 @@ function renderModal(){
       if(st2.lineups.some(function(l){return l!==lu2&&normTexte(l.name)===normTexte(n)})){
         showToast("⚠️ Ce line-up existe déjà dans « "+st2.name+" »");return}
       var ids=state.modalSel.filter(function(pid){return st2.playerIds.indexOf(pid)!==-1});
+      var dT=(state.modalDraft&&state.modalDraft.terrain)||{pos:{},lib:""},pos={};
+      ZONES.forEach(function(z){if(dT.pos[z]&&ids.indexOf(dT.pos[z])!==-1)pos[z]=dT.pos[z]});
+      var lib=(dT.lib&&ids.indexOf(dT.lib)!==-1)?dT.lib:"";
       pushUndoSquad(lu2?"Line-up modifié":"Line-up créé",team2);
-      if(lu2){lu2.name=n;lu2.playerIds=ids}
-      else st2.lineups.push({id:uid(),name:n,playerIds:ids});
+      if(lu2){lu2.name=n;lu2.playerIds=ids;lu2.positions=pos;lu2.libero=lib}
+      else st2.lineups.push({id:uid(),name:n,playerIds:ids,positions:pos,libero:lib});
+      normSubteams(team2);
       closeModal();saveNow();
       showToast("✅ Line-up « "+n+" » enregistré",{tone:"ok",action:{label:"Annuler",onclick:doUndo}});
     }},lu2?"Enregistrer":"Créer")];
@@ -25341,7 +25781,9 @@ function renderModal(){
           itemsLu.length?"Athlètes de « "+st2.name+" » — une athlète peut figurer dans plusieurs line-ups."
                         :"« "+st2.name+" » est vide : ajoutez-y d'abord des athlètes."),
         selCount(),
-        toggleGrid(itemsLu,function(it){return state.modalSel.indexOf(it.id)!==-1},function(it){toggleSel(it.id)})),
+        toggleGrid(itemsLu,function(it){return state.modalSel.indexOf(it.id)!==-1},function(it){toggleSel(it.id);render()}),
+        itemsLu.length?editeurTerrain(team2,st2,(state.modalDraft&&state.modalDraft.terrain)||
+          ((state.modalDraft=state.modalDraft||{}).terrain={pos:Object.assign({},positionsDe(lu2)),lib:(lu2&&lu2.libero)||""})):null),
       btnsLu,"440px");
   }
 

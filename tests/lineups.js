@@ -1,4 +1,4 @@
-/* Les statistiques par line-up (v7.28).
+/* Les statistiques par line-up (v7.28), leur score et leur terrain (v7.29).
 
    Un line-up est un groupe nommé d'une sous-équipe, qu'on met sur le
    terrain d'un toucher dans la rangée « Groupes » de la feuille. Lire
@@ -16,10 +16,20 @@
        chiffre recalculé ici depuis les lignes brutes ; « / set » divise
        par les sets que CHAQUE line-up a joués ; « Sans line-up » ferme la
        marche ;
-     · toucher un line-up le CHOISIT : chiffres-clés sans score (un set se
-       partage), tableau des athlètes, fiche, page du match, récap et
-       export ne comptent que ses gestes, la puce le dit partout, ✕
-       l'ôte ;
+     · toucher un line-up le CHOISIT : chiffres-clés sans victoire ni
+       bilan (un match se gagne à plusieurs), tableau des athlètes, fiche,
+       page du match, récap et export ne comptent que ses gestes, la puce
+       le dit partout, ✕ l'ôte ;
+     · le SCORE (v7.29) : chaque changement en plein set demande le score,
+       sans bloquer la saisie ; un score qui recule est refusé ; sortir
+       l'une et faire entrer l'autre ne fait qu'un changement ; un
+       changement sans score laisse ses passages sans score ; chaque
+       line-up lit ses points marqués et encaissés, recalculés ici depuis
+       les relais ; la fenêtre du set les corrige ; corriger un match fini
+       ne note rien ;
+     · le TERRAIN (v7.29) : chaque athlète d'un line-up reçoit sa zone, en
+       échangeant ; « ↻ Tourner » suit le sens des rotations ; la carte de
+       la sous-équipe et la feuille disposent le line-up à ses zones ;
      · une composition sans nom se lit par ses numéros, et prend le nom
        du line-up qu'on crée ensuite avec ces athlètes ;
      · le terrain survit au rechargement, à l'annulation, à la
@@ -203,31 +213,34 @@ function equipe(){
        pour la lecture (v7.27) : la tête se lit « Équipe A ». */
     const noms=t.map(x=>x.nom).join("|");
     if(noms!=="Équipe A|Six de départ|Rotation jeune|#3 #4 #5 #7 #11 #12|Sans line-up")throw new Error("lignes : "+noms);
-    /* Colonnes de « Tout » : Srv Réc Pas Att Blc Déf Hab Pts Fautes Gestes */
+    /* Colonnes : le score (Pts + · Pts − · +/−, v7.29), puis celles de
+       « Tout » : Srv Réc Pas Att Blc Déf Hab Pts Fautes Gestes. */
     const dep=t[1].c,jeu=t[2].c;
-    if(dep[3]!==att.luDep.att||dep[2]!==att.luDep.pas||dep[7]!==att.luDep.pts)throw new Error("Six de départ : "+dep.join(",")+" ≠ "+JSON.stringify(att.luDep));
-    if(jeu[3]!==att.luJeu.att||jeu[7]!==att.luJeu.pts)throw new Error("Rotation jeune : "+jeu.join(",")+" ≠ "+JSON.stringify(att.luJeu));
+    if(dep[6]!==att.luDep.att||dep[5]!==att.luDep.pas||dep[10]!==att.luDep.pts)throw new Error("Six de départ : "+dep.join(",")+" ≠ "+JSON.stringify(att.luDep));
+    if(jeu[6]!==att.luJeu.att||jeu[10]!==att.luJeu.pts)throw new Error("Rotation jeune : "+jeu.join(",")+" ≠ "+JSON.stringify(att.luJeu));
     if(!/2 sets/.test(t[1].sub)||/2 sets/.test(t[2].sub))throw new Error("sets : "+t[1].sub+" / "+t[2].sub);
-    const somme=+t[1].c[9]+ +t[2].c[9]+ +t[3].c[9]+ +t[4].c[9];
-    if(somme!==+t[0].c[9])throw new Error("la somme des line-ups "+somme+" ≠ l'équipe "+t[0].c[9]);
+    const somme=+t[1].c[12]+ +t[2].c[12]+ +t[3].c[12]+ +t[4].c[12];
+    if(somme!==+t[0].c[12])throw new Error("la somme des line-ups "+somme+" ≠ l'équipe "+t[0].c[12]);
   });
   await step("« / set » divise par les sets que chaque line-up a joués",async()=>{
     await page.locator(".st-ctrl .seg button").filter({hasText:"/ set"}).click();await pause();
     const t=await tableau(".st-bloc");
     const r=await page.evaluate(()=>{var g=__parLineup([sessionById(curSquad(),__t1)]);
       return {dep:sumStats(g.luDep.stats)/Object.keys(g.luDep.s).length,jeu:sumStats(g.luJeu.stats)/Object.keys(g.luJeu.s).length}});
-    if(t[1].c[9]!==(Math.round(r.dep*10)/10).toFixed(1)||t[2].c[9]!==(Math.round(r.jeu*10)/10).toFixed(1))
-      throw new Error(t[1].c[9]+" / "+t[2].c[9]+" ≠ "+JSON.stringify(r));
+    if(t[1].c[12]!==(Math.round(r.dep*10)/10).toFixed(1)||t[2].c[12]!==(Math.round(r.jeu*10)/10).toFixed(1))
+      throw new Error(t[1].c[12]+" / "+t[2].c[12]+" ≠ "+JSON.stringify(r));
     await page.locator(".st-ctrl .seg button").filter({hasText:"Total"}).click();await pause();
   });
-  await step("toucher un line-up le choisit : chiffres-clés sans score, athlètes et équipe à ses seuls gestes",async()=>{
+  await step("toucher un line-up le choisit : chiffres-clés sans victoire ni bilan, athlètes et équipe à ses seuls gestes",async()=>{
     await page.locator(".st-bloc .st-table tbody tr").filter({hasText:"Rotation jeune"}).locator(".st-btn").click();await pause(300);
     const r=await page.evaluate(()=>({vue:state.statVue,
       puce:(document.querySelector(".lu-row")||{}).textContent||"",
       k:Array.from(document.querySelectorAll(".ev-nav .kpi .k-lbl")).map(e=>e.textContent).join("|"),
       titre:document.querySelector(".st-bloc .st-tete .section-title").textContent}));
     if(r.vue!=="tableau"||!/Rotation jeune/.test(r.puce))throw new Error(JSON.stringify(r));
-    if(/Résultat|Points|Bilan|Score/.test(r.k)||!/Matchs\|Sets\|Pts \/ fautes/.test(r.k))throw new Error("tuiles : "+r.k);
+    /* Ni résultat ni bilan : le match se gagne à plusieurs line-ups.
+       Son score, lui, se lit (v7.29). */
+    if(/Résultat|Bilan/.test(r.k)||!/^Matchs\|Score\|Pts \/ fautes/.test(r.k))throw new Error("tuiles : "+r.k);
     if(!/line-up « Rotation jeune »/.test(r.titre))throw new Error("titre : "+r.titre);
     const t=await tableau(".st-bloc");
     const g=await page.evaluate(()=>{var o=__parLineup([sessionById(curSquad(),__t1)]).luJeu;return {g:sumStats(o.stats)}});
@@ -256,7 +269,7 @@ function equipe(){
       titre:document.querySelector(".rc-nav .section-title").textContent,
       parties:Array.from(document.querySelectorAll(".rc-bilan thead th")).map(e=>e.textContent).join("|")}));
     if(!/Rotation jeune/.test(r.puce)||!/Line-up « Rotation jeune »/.test(r.titre))throw new Error(JSON.stringify(r));
-    if(r.parties!=="Partie|Joués|Sets|Gestes")throw new Error("le récap prête un score au line-up : "+r.parties);
+    if(r.parties!=="Partie|Joués|Sets|Score")throw new Error("le récap, partie par partie, sous un line-up : "+r.parties);
     await page.locator(".lu-row .chip").click();await pause(300);
     const apres=await page.evaluate(()=>({puce:!!document.querySelector(".lu-row"),lu:lineupLu(curSquad())}));
     if(apres.puce||apres.lu)throw new Error(JSON.stringify(apres));
@@ -298,9 +311,241 @@ function equipe(){
       return {contenu:x&&x.contenu,cols:d.large.cols.map(c=>c.t),rows:d.large.rows.map(r=>[r[0],r[r.length-1]])}});
     if(r.contenu!=="lineups")throw new Error("contenu proposé : "+r.contenu);
     if(r.cols[0]!=="Line-up")throw new Error("colonnes : "+r.cols.slice(0,3).join("|"));
-    const a=r.rows.map(x=>x[0]+"="+x[1]).join("|"),e=ecran.map(x=>x.nom+"="+x.c[9]).join("|");
+    const a=r.rows.map(x=>x[0]+"="+x[1]).join("|"),e=ecran.map(x=>x.nom+"="+x.c[12]).join("|");
     if(a!==e)throw new Error(a+" ≠ "+e);
     await page.evaluate(()=>closeModal());await pause();
+  });
+
+  say("\n── Le score à chaque changement (v7.29)");
+  const relais=()=>page.evaluate(()=>{var se=sessionById(curSquad(),__t2);
+    var T={};(se.terrains||[]).forEach(function(t){T[t.id]=t.lu||"c"});
+    return se.sets.map(function(b){return (b.relais||[]).map(function(r){return (r.t?T[r.t]:"toutes")+"@"+(r.us==null?"?":r.us+"-"+r.them)}).join(" ")})});
+  const repondre=async(us,them)=>{
+    await page.fill(".relais-q input[aria-label$='nos points']",String(us));
+    await page.fill(".relais-q input[aria-label$=\"points de l'adversaire\"]",String(them));
+    await page.locator(".relais-q button").filter({hasText:"Noter"}).click();await pause();
+  };
+  await step("le set commence avec le line-up sur le terrain, à 0–0",async()=>{
+    await page.evaluate(()=>{var sq=curSquad();state.sousEquipe={};choisirLineupLu(sq,null);
+      var se=creerMatch(sq,{kind:"friendly",opponent:"Granby",date:"2026-11-15"});window.__t2=se.id;
+      ouvrirFeuille(sq,se,null);state.inputMode="quick";render()});await pause(300);
+    await puce("Six de départ");
+    if(await page.locator(".relais-q").count())throw new Error("une question avant le premier point");
+    await geste("Léa","atk_kill",2);
+    const r=await relais();
+    if(r[0]!=="luDep@0-0")throw new Error(r.join(" / "));
+  });
+  await step("un changement en plein set demande le score, sans bloquer la saisie",async()=>{
+    await puce("Rotation jeune");
+    if(!(await page.locator(".relais-q").count()))throw new Error("aucune question au changement");
+    /* On relève pendant que la question attend. */
+    await geste("Zoé","srv_ace",1);
+    if(!(await page.locator(".relais-q").count()))throw new Error("la question a disparu au geste");
+    await repondre(12,9);
+    const r=await relais();
+    const sc=await page.evaluate(()=>scoreSet(sessionById(curSquad(),__t2),0));
+    if(r[0]!=="luDep@0-0 luJeu@12-9")throw new Error(r.join(" / "));
+    if(sc.us!==12||sc.them!==9)throw new Error("le score du set ne suit pas : "+JSON.stringify(sc));
+    if(await page.locator(".relais-q").count())throw new Error("la question reste après réponse");
+  });
+  await step("un score qui recule est refusé",async()=>{
+    await puce("Six de départ");
+    await geste("Maya","atk_kill",1);
+    await repondre(10,9);
+    if(!(await page.locator(".relais-q").count()))throw new Error("un score qui recule a été accepté");
+    await repondre(18,14);
+    const r=await relais();
+    if(r[0]!=="luDep@0-0 luJeu@12-9 luDep@18-14")throw new Error(r.join(" / "));
+  });
+  await step("sortir l'une, faire entrer l'autre : un seul changement",async()=>{
+    /* Rose sort, Zoé entre : une composition qu'aucun line-up ne nomme. */
+    await page.locator(".court-chip").click();await pause();
+    await page.locator(".court-toggle").filter({hasText:"Rose"}).click();await pause(120);
+    await page.locator(".court-toggle").filter({hasText:"Zoé"}).click();await pause(120);
+    await page.locator(".court-chip").click();await pause();
+    await repondre(20,17);
+    await geste("Zoé","srv_in",1);
+    const r=await relais();
+    if(r[0]!=="luDep@0-0 luJeu@12-9 luDep@18-14 c@20-17")throw new Error(r.join(" / "));
+  });
+  await step("un changement sans score laisse ses passages sans score",async()=>{
+    await puce("Rotation jeune");
+    await page.locator(".relais-q button").filter({hasText:"Sans score"}).click();await pause();
+    await geste("Sofia","pas_att",2);
+    /* Fin du set 1 à 25–21 ; le set 2, tout entier sous « Rotation jeune », 25–23. */
+    await page.evaluate(()=>{var sq=curSquad(),se=sessionById(sq,__t2);poserScore(se,0,25,21);ajouterSet(se);state.feuille.idx=1;render()});await pause();
+    await puce("Six de départ");await puce("Rotation jeune");
+    if(await page.locator(".relais-q").count())throw new Error("une question avant le premier point du set 2");
+    await geste("Alice","atk_kill",2);
+    await page.evaluate(()=>{var sq=curSquad(),se=sessionById(sq,__t2);poserScore(se,1,25,23);terminerMatch(sq,se);state.feuille=null;saveNow()});
+    const r=await relais();
+    if(r[0]!=="luDep@0-0 luJeu@12-9 luDep@18-14 c@20-17 luJeu@?"||r[1]!=="luJeu@0-0")throw new Error(r.join(" / "));
+  });
+  /* Le score de chaque groupe, refait ici depuis les relais. */
+  await page.evaluate(()=>{
+    window.__scoreRelais=function(sessions){
+      var out={};
+      sessions.forEach(function(se){
+        var T={};(se.terrains||[]).forEach(function(t){T[t.id]=t});
+        se.sets.forEach(function(b,i){
+          var R=b.relais||[],fin=se.result.sets[i]||{us:0,them:0};
+          R.forEach(function(r,k){
+            var n=R[k+1],a=n?{us:n.us,them:n.them}:{us:fin.us,them:fin.them};
+            var t=r.t&&T[r.t],cle=t?(t.lu||"c"):"toutes";
+            var o=out[cle]||(out[cle]={p:0,c:0,x:0});
+            if(r.us==null||a.us==null){o.x++;return}
+            o.p+=a.us-r.us;o.c+=a.them-r.them;
+          });
+        });
+      });
+      return out;
+    };
+  });
+  await step("la comparaison dit le score de chaque line-up, recalculé depuis les relais",async()=>{
+    await page.evaluate(()=>{state.statVue="lineups";state.statFam="tout";state.statMode="total";state.tabTri={};voirSession(curSquad(),__t2)});await pause(300);
+    const t=await tableau(".st-bloc");
+    const att=await page.evaluate(()=>__scoreRelais([sessionById(curSquad(),__t2)]));
+    function ligne(nom){return t.filter(x=>x.nom===nom)[0]}
+    const dep=ligne("Six de départ"),jeu=ligne("Rotation jeune"),eq=t[0];
+    if(!dep||!jeu)throw new Error(t.map(x=>x.nom).join("|"));
+    if(dep.c.slice(0,3).join(" ")!==att.luDep.p+" "+att.luDep.c+" +"+(att.luDep.p-att.luDep.c))throw new Error("Six de départ : "+dep.c.slice(0,3).join(" ")+" ≠ "+JSON.stringify(att.luDep));
+    if(dep.c[0]!=="14"||dep.c[1]!=="12")throw new Error("Six de départ : "+dep.c.slice(0,3).join(" "));
+    if(jeu.c.slice(0,2).join(" ")!==att.luJeu.p+" "+att.luJeu.c||jeu.c[0]!=="31"||jeu.c[1]!=="28")throw new Error("Rotation jeune : "+jeu.c.slice(0,3).join(" "));
+    if(!/1 passage sans score/.test(jeu.sub))throw new Error("sous-titre : "+jeu.sub);
+    if(eq.c[0]!=="50"||eq.c[1]!=="44")throw new Error("l'équipe dit le score des sets : "+eq.c.slice(0,3).join(" "));
+    const compo=t.filter(x=>/^#/.test(x.nom))[0];
+    if(!compo||compo.c[0]!=="—")throw new Error("la composition sans score : "+(compo?compo.c.slice(0,3).join(" "):"absente"));
+  });
+  await step("sous un line-up, les chiffres-clés disent son score",async()=>{
+    await page.locator(".st-bloc .st-table tbody tr").filter({hasText:"Rotation jeune"}).locator(".st-btn").click();await pause(300);
+    const k=await page.evaluate(()=>{var x=Array.from(document.querySelectorAll(".ev-nav .kpi")).filter(e=>e.querySelector(".k-lbl").textContent==="Score")[0];
+      return x?x.querySelector(".k-val").textContent+" | "+x.querySelector(".k-hint").textContent:""});
+    if(!/^31–28 \| \+3 d'écart · 1 sans score/.test(k))throw new Error(k);
+    await page.evaluate(()=>{choisirLineupLu(curSquad(),null);state.statVue="tableau";render()});
+  });
+  await step("la page du set dit ses passages",async()=>{
+    await page.evaluate(()=>{var p=evPath();p.setIdx=0;render()});await pause();
+    const r=await page.evaluate(()=>Array.from(document.querySelectorAll(".nr-static .nr-sub")).map(e=>e.textContent).join(" | "));
+    if(!/de 0–0 à 12–9 · 12–9 \(\+3\)/.test(r)||!/score non noté/.test(r))throw new Error(r);
+    await page.evaluate(()=>{var p=evPath();p.setIdx=null;render()});
+  });
+  await step("la fenêtre du set corrige un changement ; le retirer rend ses points au line-up d'avant",async()=>{
+    await page.evaluate(()=>{var sq=curSquad();ouvrirFeuille(sq,sessionById(sq,__t2),0);state.modalDraft=null;openModal("setfeuille",{idx:0})});await pause(300);
+    const n=await page.locator(".modal .rl-ligne").count();
+    if(n!==5)throw new Error("changements listés : "+n);
+    /* Le changement sans score : à 22–19. */
+    const ins=page.locator(".modal .rl-ligne").nth(4).locator("input");
+    await ins.nth(0).fill("22");await ins.nth(0).dispatchEvent("change");await pause();
+    await page.locator(".modal .rl-ligne").nth(4).locator("input").nth(1).fill("19");
+    await page.locator(".modal .rl-ligne").nth(4).locator("input").nth(1).dispatchEvent("change");await pause();
+    let s1=await page.evaluate(()=>__scoreRelais([sessionById(curSquad(),__t2)]));
+    if(s1.luJeu.x||s1.luJeu.p!==6+3+25||s1.c.p!==2)throw new Error(JSON.stringify(s1));
+    /* La composition retirée : ses points reviennent à « Six de départ ». */
+    await page.locator(".modal .rl-ligne").nth(3).locator("button").click();await pause();
+    s1=await page.evaluate(()=>__scoreRelais([sessionById(curSquad(),__t2)]));
+    if(s1.c||s1.luDep.p!==12+4||s1.luDep.c!==9+5)throw new Error(JSON.stringify(s1));
+    await page.evaluate(()=>doUndo());await pause();
+    s1=await page.evaluate(()=>__scoreRelais([sessionById(curSquad(),__t2)]));
+    if(!s1.c)throw new Error("« Annuler » ne rend pas le changement");
+    await page.evaluate(()=>closeModal());await pause();
+  });
+  await step("corriger un match fini ne note aucun changement",async()=>{
+    const avant=await relais();
+    await puce("Six de départ");await geste("Rose","def_ok",1);await puce("Toutes");
+    const apres=await relais();
+    if(avant.join("/")!==apres.join("/")||await page.locator(".relais-q").count())throw new Error(avant.join("/")+" → "+apres.join("/"));
+    await page.evaluate(()=>{state.feuille=null;saveNow()});
+  });
+  await step("le récap, sous un line-up, dit son score ; l'export « Par line-up » le porte",async()=>{
+    await page.evaluate(()=>{choisirLineupLu(curSquad(),"lu:luJeu");state.recapSujet="team";navToSection("recap")});await pause(300);
+    const r=await page.evaluate(()=>Array.from(document.querySelectorAll(".rc-bilan tbody tr")).map(tr=>tr.textContent).join(" | "));
+    if(!/Matchs.*34–30/.test(r))throw new Error(r);
+    await page.evaluate(()=>{choisirLineupLu(curSquad(),null);state.cumulKind="all";state.evPath=null;navToSection("matches");state.statVue="lineups";render()});await pause();
+    const x=await page.evaluate(()=>{var d=donneesExport(curSquad(),perimetreDe(curSquad(),"part"),"part","lineups");
+      return {cols:d.large.cols.slice(0,5).map(c=>c.t).join("|"),jeu:d.large.rows.filter(r=>r[0]==="Rotation jeune")[0]}});
+    if(x.cols!=="Line-up|Sous-équipe ou composition|Pts +|Pts −|+/−"||!x.jeu||x.jeu[2]!==34||x.jeu[3]!==30)throw new Error(JSON.stringify(x));
+    await page.evaluate(()=>{state.statVue="tableau";render()});
+  });
+
+  say("\n── Le line-up sur le terrain (v7.29)");
+  const zones=()=>page.evaluate(()=>{var lu=lineupParId(curSquad(),"luDep").lu,o={};
+    Object.keys(lu.positions||{}).forEach(function(z){o[z]=playerById(lu.positions[z]).firstName});
+    return {pos:o,lib:lu.libero?playerById(lu.libero).firstName:""}});
+  const zoneVal=async(z,nom)=>{
+    const v=await page.evaluate(([z,nom])=>{var s=document.querySelector(".modal select[aria-label^='Zone "+z+"']");
+      var o=Array.from(s.options).filter(function(o){return o.value===(__P[nom]||"")})[0];return o?o.value:null},[z,nom]);
+    if(v==null)throw new Error(nom+" absente de la zone "+z);
+    await page.selectOption(".modal select[aria-label^='Zone "+z+"']",v);await pause(100);
+  };
+  await step("chaque athlète reçoit sa zone dans la fenêtre du line-up ; choisir une placée échange les deux",async()=>{
+    await page.evaluate(()=>{var sq=curSquad(),x=lineupParId(sq,"luDep");state.tab="players";state.playersPane="subteams";ouvrirLineup(x.st,x.lu)});await pause(300);
+    for(const [z,n] of [["1","Sofia"],["2","Alice"],["3","Maya"],["4","Léa"],["5","Rose"]])await zoneVal(z,n);
+    await page.selectOption(".modal select[aria-label='Libéro']",await page.evaluate(()=>__P.Jade));await pause(100);
+    /* Léa, déjà en 4, choisie en 1 : Sofia part en 4. */
+    await zoneVal("1","Léa");
+    await page.click("#modalOk");await pause(300);
+    const r=await zones();
+    if(JSON.stringify(r.pos)!==JSON.stringify({"1":"Léa","2":"Alice","3":"Maya","4":"Sofia","5":"Rose"})||r.lib!=="Jade")throw new Error(JSON.stringify(r));
+  });
+  await step("« ↻ Tourner » suit le sens des rotations : la 2 sert, la 1 passe en 6",async()=>{
+    await page.evaluate(()=>{var sq=curSquad(),x=lineupParId(sq,"luDep");ouvrirLineup(x.st,x.lu)});await pause(300);
+    await page.locator(".modal button").filter({hasText:"Tourner"}).click();await pause();
+    await page.click("#modalOk");await pause(300);
+    const r=await zones();
+    if(JSON.stringify(r.pos)!==JSON.stringify({"1":"Alice","2":"Maya","3":"Sofia","4":"Rose","6":"Léa"}))throw new Error(JSON.stringify(r.pos));
+  });
+  await step("la carte de la sous-équipe montre le terrain du line-up",async()=>{
+    await page.evaluate(()=>{state.tab="players";state.playersPane="subteams";render()});await pause(300);
+    const r=await page.evaluate(()=>Array.from(document.querySelectorAll(".lu-mini .lum-rang")).map(e=>e.textContent).join(" / "));
+    /* Devant 4 3 2, derrière 5 6 1 ; la zone 5 est vide depuis la rotation. */
+    if(r.replace(/\s/g,"")!=="#4#12#3/·#7#5")throw new Error(r);
+  });
+  await step("dans la feuille, le line-up se dispose à ses zones, et « ↻ » suit les rotations",async()=>{
+    await page.evaluate(()=>{var sq=curSquad();var se=creerMatch(sq,{kind:"friendly",opponent:"Lévis",date:"2026-11-22"});window.__t3=se.id;
+      ouvrirFeuille(sq,se,null);state.inputMode="quick";render()});await pause(300);
+    await puce("Six de départ");
+    const vue=async()=>await page.evaluate(()=>Array.from(document.querySelectorAll(".player-court .pc-rang .pc-zone")).map(z=>z.querySelector(".pc-z").textContent+":"+((z.querySelector(".chip-name")||{}).textContent||"-")).join(" "));
+    let v=await vue();
+    if(v!=="4:Rose 3:Sofia 2:Maya 5:- 6:Léa 1:Alice")throw new Error(v);
+    const lib=await page.evaluate(()=>Array.from(document.querySelectorAll(".player-court .pc-autres .pc-zone")).map(z=>z.textContent).join("|"));
+    if(!/^L.*Jade/.test(lib))throw new Error("libéro : "+lib);
+    await page.locator(".player-court .pc-btn").filter({hasText:"↻"}).click();await pause();
+    v=await vue();
+    if(v!=="4:- 3:Rose 2:Sofia 5:Léa 6:Alice 1:Maya")throw new Error("après ↻ : "+v);
+    await page.locator(".player-court .pc-btn").filter({hasText:"Départ"}).click();await pause();
+    v=await vue();
+    if(v!=="4:Rose 3:Sofia 2:Maya 5:- 6:Léa 1:Alice")throw new Error("Départ : "+v);
+    /* Une puce placée relève comme une autre. */
+    await page.locator(".player-court .player-chip").filter({hasText:"Sofia"}).click();await pause();
+    if(await page.evaluate(()=>state.quickPlayer)!==await page.evaluate(()=>__P.Sofia))throw new Error("la puce ne choisit pas l'athlète");
+    await page.evaluate(()=>{var sq=curSquad();supprimerMatch(sq,sessionById(sq,__t3));state.feuille=null;saveNow()});
+  });
+  await step("une athlète retirée du line-up quitte sa zone ; les positions survivent à la normalisation",async()=>{
+    await page.evaluate(()=>{var sq=curSquad(),x=lineupParId(sq,"luDep");ouvrirLineup(x.st,x.lu)});await pause(300);
+    await page.locator(".modal .court-toggle").filter({hasText:"Rose"}).click();await pause();
+    await page.click("#modalOk");await pause(300);
+    await page.evaluate(()=>{DB=normalizeDB(DB);render()});
+    const r=await zones();
+    if(JSON.stringify(r.pos)!==JSON.stringify({"1":"Alice","2":"Maya","3":"Sofia","6":"Léa"})||r.lib!=="Jade")throw new Error(JSON.stringify(r));
+  });
+  await step("rien ne déborde à 320 px : la fenêtre du line-up, la question du changement, le terrain de la feuille",async()=>{
+    await page.setViewportSize({width:320,height:640});await pause(200);
+    await page.evaluate(()=>{var sq=curSquad(),x=lineupParId(sq,"luDep");ouvrirLineup(x.st,x.lu)});await pause(300);
+    const m=await page.evaluate(()=>{var b=document.querySelector(".modal");return b.scrollWidth>b.clientWidth+1||document.documentElement.scrollWidth>innerWidth+1});
+    if(m)throw new Error("la fenêtre du line-up déborde");
+    const petits=await page.evaluate(()=>Array.from(document.querySelectorAll(".modal select")).filter(e=>parseFloat(getComputedStyle(e).fontSize)<16).length);
+    if(petits)throw new Error(petits+" menu(s) sous 16 px");
+    await page.evaluate(()=>closeModal());await pause();
+    await page.evaluate(()=>{var sq=curSquad();var se=creerMatch(sq,{kind:"friendly",opponent:"Essai",date:"2026-11-29"});window.__t4=se.id;
+      ouvrirFeuille(sq,se,null);state.inputMode="quick";render()});await pause(300);
+    await puce("Six de départ");await geste("Léa","atk_kill",1);await puce("Rotation jeune");await pause();
+    if(!(await page.locator(".relais-q").count()))throw new Error("la question n'est pas là");
+    if(await deborde())throw new Error("la feuille déborde avec la question");
+    await page.locator(".relais-q button").filter({hasText:"Sans score"}).click();await pause();
+    await puce("Six de départ");await pause();
+    if(await deborde())throw new Error("le terrain de la feuille déborde");
+    await page.evaluate(()=>{var sq=curSquad();supprimerMatch(sq,sessionById(sq,__t4));state.feuille=null;saveNow()});
+    await page.setViewportSize({width:375,height:667});
   });
 
   say("\n── Ce qui doit tenir");
