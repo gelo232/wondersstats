@@ -370,13 +370,52 @@ tableau des athlètes, fiches, évolution, Récap, export — ne compte que **se
 et la puce `🏐 Line-up : Rotation jeune ✕` le dit en tête de chaque écran de lecture ;
 `✕` l'ôte. Il se combine avec la sous-équipe choisie.
 
-**Pas de score par line-up.** Un set se partage entre deux line-ups dès le premier
-changement : lui prêter ses points, le set ou la victoire serait affirmer ce qu'on ne
-sait pas. Lu par line-up, un périmètre dit ce qu'il a joué (`Matchs`, `Sets` où il a
-un geste), ses points et fautes directs, et ses efficacités ; la page d'un match nomme
-les sets qu'il n'a pas joués (`joué par Six de départ`) ; le Récap, partie par partie,
-dit `Joués · Sets · Gestes` au lieu du bilan. Le tableau de bord dit toujours toute
-l'équipe.
+**Le score par line-up : noté à chaque changement.** Un set se partage entre les
+line-ups qui s'y succèdent. Pour dire le score de chacun, la feuille retient à quel
+score chacun est entré :
+
+- le set **commence** avec le line-up sur le terrain, à 0–0 — rien à noter ;
+- un **changement en plein set** (un autre line-up touché dans la rangée « Groupes »,
+  `Toutes`, ou une entrée et une sortie dans le panneau `🏐`) fait paraître, sous la
+  rangée du terrain, **🏐 Changement · « Rotation jeune » entre — « Six de départ » sort.
+  À quel score ?** — `Nous`, `Eux`, avec `−` / `+`, pré-remplis du score du set.
+  `Noter 12–9` le retient, et le score du set suit ; `Sans score` le laisse inconnu.
+  La question **ne bloque rien** : on relève, et on répond quand on peut ;
+- sortir une athlète puis en faire entrer une autre ne fait qu'**un** changement, tant
+  qu'aucun geste n'est relevé entre les deux ; revenir au terrain d'avant l'efface ;
+- un score qui **recule** sur le changement d'avant est refusé.
+
+Un **passage** va d'un changement au suivant, ou à la fin du set : son score est l'écart
+entre ses deux bouts (de 12–9 à 25–21 : 13–12). Un changement sans score laisse ses deux
+passages sans score — on ne le devine pas. Toucher le set dans la bande ouvre sa
+fenêtre : **🏐 Line-ups de ce set** y liste chaque entrée, son score (modifiable) et ce
+que le passage a donné ; `✕` retire un changement, et ses points reviennent au line-up
+d'avant. On ne note que dans le set qui se joue : corriger un match fini ne crée aucun
+changement.
+
+**Lire le score.** Dans `🏐 Line-ups`, trois colonnes ouvrent le tableau : `Pts +` (points
+marqués pendant que le line-up était sur le terrain), `Pts −` (encaissés) et `+/−` ;
+`/ match` et `/ set` les divisent comme le reste, et une ligne dit `1 passage sans
+score` quand il en manque. La ligne de l'équipe dit le score des sets eux-mêmes. Un
+line-up choisi a sa tuile `Score` (`31–28 · +3 d'écart`), le Récap, partie par partie,
+dit `Joués · Sets · Score`, la page d'un set liste ses passages, et l'export **Par
+line-up** porte les trois colonnes. Ni victoire ni bilan par line-up : un match se gagne
+à plusieurs. Le tableau de bord dit toujours toute l'équipe.
+
+### Le line-up sur le terrain
+
+Dans la fenêtre d'un line-up (`👥 Athlètes → 🧩 Sous-équipes → ✏️`, ou `+ Line-up`),
+**Sur le terrain** place ses athlètes : zones 4 3 2 devant le filet, 5 6 1 derrière — la
+zone 1 sert —, et la **libéro** à part. Choisir dans une zone une athlète déjà placée
+échange les deux ; `↻ Tourner` fait passer l'équipe à la rotation suivante (la 2 sert,
+la 1 passe en 6) ; `Vider` repart de zéro. Une athlète retirée du line-up quitte sa zone.
+
+La carte de la sous-équipe montre chaque line-up positionné en petit terrain (`#7 #3 #5`
+/ `#4 #11 #12`, `L #9`). Dans la feuille, quand ce line-up est sur le terrain, ses
+athlètes s'y disposent **à leurs zones** au lieu d'une bande, la libéro et les autres
+dessous : on trouve « qui est en 4 » sans lire les noms. `↻` suit les rotations du set
+(`R2`, `R3`…), `Départ` revient aux positions de départ — un repère pour la saisie,
+rien ne s'enregistre.
 
 ### Les barres du bas se replient
 
@@ -1446,6 +1485,23 @@ des mouvements sont retenus sur l'appareil. `Espace` lance ou arrête la lecture
 ---
 
 ## Notes de version
+
+### v7.29 — le score par line-up, et le line-up sur le terrain
+
+Dix-sept contrôles de plus dans `tests/lineups.js` (trente-sept), tous en échec sur la
+v7.28.
+
+- **Le score à chaque changement.** Un changement de line-up en plein set fait paraître
+  dans la feuille « À quel score ? », pré-rempli du score du set, sans bloquer la
+  saisie ; `Noter` le retient, `Sans score` le laisse inconnu. Chaque set tient ainsi ses
+  relais ; chaque line-up lit ses **points marqués et encaissés** (`Pts +`, `Pts −`,
+  `+/−`), sa tuile `Score`, et le Récap le sien, partie par partie. La fenêtre du set
+  corrige ou retire un changement. Une substitution — une sortie, une entrée — ne fait
+  qu'un changement.
+- **Le line-up sur le terrain.** Chaque athlète d'un line-up reçoit sa zone (1 à 6, la
+  1 au service) et la libéro sa place ; `↻ Tourner` suit le sens des rotations. La carte
+  de la sous-équipe montre le petit terrain ; la feuille dispose le line-up à ses zones,
+  avec `↻` pour suivre les rotations du set.
 
 ### v7.28 — les statistiques par line-up
 

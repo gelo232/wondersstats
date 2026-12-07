@@ -1205,13 +1205,25 @@ de la feuille : ce que vous relevez lui appartient. Un changement ? Touchez `Rot
 jeune`, ou faites entrer et sortir à la main dans le panneau `🏐` — la composition est
 retenue telle quelle. Sur `Toutes`, rien n'est retenu.
 
+**Le score à chaque changement.** À 12–9, vous faites entrer `Rotation jeune` : sous la
+rangée du terrain paraît « 🏐 Changement · « Rotation jeune » entre — « Six de départ »
+sort. À quel score ? ». Tapez 12 et 9 (ou `+`), `Noter 12–9`. Vous pouvez continuer à
+relever et répondre plus tard ; `Sans score` si vous ne savez plus. Une substitution —
+Rose sort, Zoé entre — ne demande qu'une fois. Un score mal noté se corrige en touchant
+le set dans la bande : **🏐 Line-ups de ce set**.
+
 Après le match — ou pendant, dans `📊 Stats` —, `🏐 Line-ups` à côté de `📊 Tableau` :
-une ligne par line-up, l'équipe en tête. Choisissez `Attaque` et `/ set` : chaque
-line-up se lit sur les sets qu'il a joués. Touchez `Rotation jeune` : tout ce que vous
-lisez ensuite — les chiffres, les athlètes, leurs fiches, le Récap — ne compte que ses
-gestes, et la puce `🏐 Line-up : Rotation jeune ✕` le rappelle jusqu'à ce que vous
-l'ôtiez. Il n'y a pas de score par line-up : un set se partage dès le premier
-changement.
+une ligne par line-up, l'équipe en tête. Les trois premières colonnes sont son score :
+`Pts +`, `Pts −`, `+/−` — `Six de départ` 37–27, `+10`. Choisissez `Attaque` et
+`/ set` : chaque line-up se lit sur les sets qu'il a joués. Touchez `Rotation jeune` :
+tout ce que vous lisez ensuite — son score, les chiffres, les athlètes, leurs fiches, le
+Récap — ne compte que lui, et la puce `🏐 Line-up : Rotation jeune ✕` le rappelle
+jusqu'à ce que vous l'ôtiez.
+
+**Placer le line-up.** Dans la fenêtre du line-up, **Sur le terrain** : Sofia en 1 (au
+service), Alice en 2, Maya en 3, Léa en 4, Rose en 5, Emma en 6, Jade à la libéro.
+`↻ Tourner` donne la rotation suivante. Pendant le match, le line-up se dispose à ses
+zones dans la feuille, filet en haut ; `↻` le fait tourner avec le set.
 
 Pendant une saisie de statistiques, deux familles de gestes entières tiennent déjà
 sur un téléphone de 375 × 667. `▾ Replier` (au bout de la barre d'onglets ou de la
